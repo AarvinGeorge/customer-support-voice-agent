@@ -10,14 +10,24 @@ A customer support agent for a fictional B2B SaaS company. A customer can chat (
 
 ## Headline results
 
-| Result | Label and conditions |
-|---|---|
-| **pass^3: 16 of 20 golden cases pass in all three runs (0.80)** | Measured. 95% interval 0.58 to 0.92; scripted customers, graded by code, 3 runs, emulated images, provisional thresholds |
-| **Gate 1 let 0 of 11 unanswerable queries through to an answer** | Measured. A batch on the search endpoint at k = 8, not the turn path; n 11, 95% upper bound 0.26 |
-| **About 22 turns/s on two agent replicas, 200 concurrent conversations, 0 errors** | Measured on a laptop against a mocked model; never a VM number |
-| **About $0.007 per turn** | Measured on 20 real-model turns, concurrency 1 to 3 |
+Each result carries one of three labels:
+- **Measured:** read from a run.
+- **Derived:** computed from measured demand and a documented or coded limit.
+- **Estimate:** a projection of something not built or not run.
 
-Labels used throughout: **measured** (read from a run), **derived** (computed from measured demand and a documented or coded limit), **estimate** (a projection of something not built or not run), **code fact** (a setting in the code, not a result), **recommendation** (a plan, not measured). Every quality metric with its caveat: [docs/evaluation.md](docs/evaluation.md). Capacity and cost: [docs/production.md](docs/production.md#capacity-per-component).
+The docs also use **code fact** (a setting in the code, not a result) and **recommendation** (a plan, not measured).
+
+| Result | Label | Conditions and limits | Also known as |
+|---|---|---|---|
+| **pass^3: 16 of 20 golden cases pass in all three runs (0.80)** | Measured | 95% interval 0.58 to 0.92; scripted customers, graded by code, 3 runs, emulated images, provisional thresholds | pass^k consistency (standard name) |
+| **Gate 1: answer precision 1.00 (12 of 12), recall 0.86 (12 of 14); decline precision 1.00 (5 of 5), recall 0.45 (5 of 11); macro F1 0.774** | Measured | 25 labelled queries on the search endpoint at k = 8, not the turn path; 0 of 11 unanswerable queries let through (95% upper bound 0.26); an abstention counts as a miss; the low decline recall is on purpose (when unsure, it asks a clarifying question) | precision, recall, F1 (standard names) |
+| **Right chunk in the top 5 for 14 of 14 answerable queries; MRR@8 0.964** | Measured | n 14, saturated | recall@k (the code computes a hit rate@5) |
+| **The grounding check (Gate 2) accepted 233 of 237 claims** | Measured | Self-graded by Haiku, no human labels; false acceptances are unmeasured | faithfulness, groundedness (here self-graded, not independently judged) |
+| **Escalated in 4 of 4 escalation cases in every run; 0 unwanted escalations in 51 case-runs** | Measured | Only 4 distinct cases, all code-rule escalations; 2 are the known limitations and share one question | escalation recall and precision (on n 4) |
+| **About 22 turns/s on two agent replicas, 200 concurrent conversations, 0 errors** | Measured | On a laptop against a mocked model; never a VM number | throughput |
+| **About $0.007 per turn** | Measured | 20 real-model turns, concurrency 1 to 3 | cost per turn |
+
+Every quality metric in full: [docs/evaluation.md](docs/evaluation.md). Capacity and cost: [docs/production.md](docs/production.md#capacity-per-component).
 
 ## Try it
 
