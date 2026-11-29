@@ -37,7 +37,7 @@ Labels used throughout: **measured** (read from a run), **derived** (computed fr
 - **Two journeys, one system (D-076):**
   - **Start** on a persona row opens a new conversation and pre-fills that persona's account ID in the verification card. It does not sign anyone in: the top bar says "Not verified" until the PIN is checked.
   - **Start a conversation** opens a new conversation with an empty card.
-- **The card on the first message (D-074):** on the first customer message of an unverified session, code offers the verification card under the answer, whatever the question. The model only phrases the reply. The card does not block: the customer can keep asking help questions.
+- **The card on the first message (D-074):** on the first customer message of an unverified session, code offers the verification card under the answer, whatever the question (unless that turn already asked for the card, or verification is locked). The model only phrases the reply. The card does not block: the customer can keep asking help questions.
 - **One identity per conversation (D-075):** once verified, a conversation cannot be re-verified as a different person. Caveat (D-080, accepted for v1): after the verification claim expires (120 minutes, code fact) a different account can bind in the same session.
 - **The PINs on the landing page are demo data,** shown on purpose. Core stores only a keyed hash of each PIN.
 
@@ -95,7 +95,7 @@ Tier and role move an action between rows: the same refund request is allowed fo
 | S5 | A billing-tool fault, then a primary-model rate limit (demo fault switch) | "Nothing was changed" and a ticket; the answer from the fallback model with a badge | Tool retry table, model fallback | R4 |
 
 - **Streaming:** chat is SSE (one POST per turn, `text/event-stream` back). Each step streams live as it starts and finishes ("Searching help articles...", "Checking your account", "Preparing your refund"). Voice is WebRTC to OpenAI Realtime plus a relay endpoint. There are no WebSockets.
-- **The held answer (D-090):** the answer text is held until Gate 2 passes, then sent in 40-character pieces with no delay. No unchecked claim is ever shown and then retracted. The cost: a few seconds of "checking" before text appears.
+- **The held answer (D-090):** the answer text is held until Gate 2 passes, then sent in 40-character pieces with no delay. In chat, no unchecked claim is ever shown and then retracted. The cost: a few seconds of "checking" before text appears.
 
 ## Architecture
 
@@ -179,7 +179,7 @@ Chunks follow the help articles' own structure instead of a fixed window. The ch
 
 - Split by heading: the intro, each H2 body and each H3 section become candidate chunks. A section is one idea an agent can quote, so a citation points at one section (with its source link), not at a slice that starts mid-sentence.
 - Merge small sections, within limits. A section under 50 tokens joins the previous section only if both sit under the same H2 and apply to the same tiers; with no previous section it joins the next one. It never merges across two H2 sections or across tiers. Most articles are flat lists of H2 sections, so most small sections stay on their own (for example `refund-policy#free-plan`, 14 tokens, a heading with one short line).
-- Keep a section whole when it is 150 to 400 tokens. Split only a section over 500 tokens, at paragraph or list boundaries and up to 400 tokens; one block over 500 tokens fails the ingest instead of being cut. No overlap between chunks.
+- Aim for chunks of 150 to 400 tokens; any section up to 500 tokens is kept whole. Split only a section over 500 tokens, at paragraph or list boundaries and up to 400 tokens; one block over 500 tokens fails the ingest instead of being cut. No overlap between chunks.
 - Add a short context header to the embedded text (article path, the tiers the section applies to, updated date), so a chunk that says "Step 3" still knows which article it belongs to. The header is not counted in the body size.
 - Tokens are counted with the cl100k_base encoding. Chunk ids are deterministic, so a re-ingest of an unchanged article changes nothing.
 
@@ -227,7 +227,7 @@ Seven tools. Which ones the model can see depends on the verification level, and
 | `create_ticket` | V1 and up | Opens a ticket for the verified requester | Idempotency key; daily cap of 5 per account in core |
 | `list_charges` | V2 (owner or billing admin) | Read billing; core re-checks the role | 1 retry |
 
-- **Trust boundary:** no tool argument carries an account id, user id, role, tier, PIN or amount. Core resolves identity from the session claim, so after verification every tool is scoped to the verified account and a request for another company's data returns nothing.
+- **Trust boundary:** no tool argument carries an account id, user id, role, tier, PIN or amount. Core resolves identity from the session claim, so after verification every tool is scoped to the verified account: the model has no argument that could name another account.
 - **No commit tool.** A refund is prepared, read back, and committed only on a Confirm press or a strict yes in a later turn. The Confirm turn makes no model call.
 - **The read-back is written by code:** core's template ("I can refund $96.00 for the charge on ... Shall I go ahead?"), so the model cannot paraphrase an amount. A pending action expires after 10 minutes (code fact), with a countdown on the card.
 - **A strict yes:** a fixed grammar of affirmatives, no digits or hedges ("yes but make it $50" does not count), and only right after the read-back. In voice, the yes comes only from the customer's final transcript, never from the voice model's text.
@@ -360,7 +360,7 @@ The model never holds the keys: it cannot see a PIN, cannot see or call a tool i
 | Completed without handoff | 45 of 51 (0.88) scripted non-escalation runs | Measured. 12 of the 45 are correct refusals (33 of 39 = 0.85 without them); no real customer confirmed anything |
 | Accepted by the built-in grounding check | 233 of 237 claims | Measured. Self-graded by Haiku, no human labels; false acceptances are unmeasured |
 | Gate 1: unanswerable queries let through | 0 of 11 | Measured. 95% upper bound 0.26; search endpoint at k = 8, not the turn path |
-| Gate 1: decided on its own | 17 of 25, all 17 correct; 8 abstained (weak) | Measured. Provisional thresholds |
+| Gate 1: decided on its own | 17 of 25, all 17 correct; 8 abstained (weak) | Measured. n 25, provisional thresholds |
 | Gate 1 macro F1 | 0.774 (held-out test split 0.786, n 10) | Measured. An abstention counts as a miss; this project's mapping, not a library default; 4 train queries are calibration probes |
 | Hit rate@5 and MRR@8 | 14 of 14 answerable queries; MRR@8 0.964 | Measured. Saturated; n 14 |
 | Model turn latency | p50 3.3 s, p95 5.9 s (n 141) | Measured. Server side, text path, emulated images, so a real VM may differ; not voice latency |
@@ -438,7 +438,7 @@ On a lower provider tier the order flips: at Build (about 15) or Start (about 6)
 
 - One model retry after 0.5 s if it fits the budget; a 429, spend cap, auth or 400 error is not retried. On an Anthropic rate limit or outage the writer falls back to `gpt-5.4-mini` with the same tools and gates, and the drawer shows a fallback badge. If both fail: "Our assistant is having trouble right now, so I haven't changed anything."
 - Tool retries: reads and prepare 1 retry, search 0, verify 0; a 4xx is an answer, never retried; a failed commit checks status by key before any retry. The same tool failing twice opens a ticket: "Our billing system didn't respond, so nothing was changed."
-- A demo fault switch in the console ("Billing tool error on the next message", "Primary model rate limit (429) on the next message") proves both paths live; it is honoured only when `DEMO_FAULTS_ENABLED` is true. A real provider timeout is covered by unit tests and the per-attempt deadline, not shown live.
+- A demo fault switch in the console ("Billing tool error on the next message", "Primary model rate limit (429) on the next message") proves both paths live; it is honoured only when `DEMO_FAULTS_ENABLED` is true, which `compose.yaml` sets by default; a public deploy should decide it explicitly. A real provider timeout is covered by unit tests and the per-attempt deadline, not shown live.
 - A killed turn is swept and replays as a failed, retryable turn. Statelessness is built (state in Postgres, two replicas); the two-replica restart proof on the VM is not built.
 - **Known issue F16:** the first knowledge search after a long idle can time out on its single embedding attempt (1.2 s, hard-coded in `search.py`; the `models.yaml` value is not read) and escalate; asking again works. The fix is designed (one longer embedding deadline with one retry for transient errors), not merged.
 
