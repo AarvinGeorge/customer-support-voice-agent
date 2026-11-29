@@ -60,7 +60,7 @@ On a `none` verdict a Haiku call answers one question: off-topic, or about the p
 ### Generation (every answer)
 
 #### Drafting the answer
-- The agent model writes the reply from those of the top 5 chunks marked relevant. On a weak search it writes one clarifying question instead, from a fixed instruction, and Gate 2 checks that too. Citations are given at answer level.
+- The agent model writes the reply from those of the top 5 chunks marked relevant. On a first weak search it writes one clarifying question instead, from a fixed instruction, and Gate 2 checks that too; a second weak search in a row escalates. Citations are given at answer level.
 - The reply is held, not streamed, until Gate 2 passes, so a customer never sees a sentence that is later withdrawn (D-090). The cost is that time to first token equals the full turn time.
 
 #### Gate 2: is what the model wrote supported? (model advises, code decides)
