@@ -1,5 +1,5 @@
-"""What: tests for the README showcase-slot check.
-Use when: pytest runs in CI. Inputs: README.md and scripts/check_readme_showcase.py.
+"""What: tests for the README and docs showcase-slot check.
+Use when: pytest runs in CI. Inputs: README.md, docs/*.md and scripts/check_readme_showcase.py.
 Output: pass or fail. Side effects: none. Role: proves every showcase id has a slot and the check can fail."""
 import importlib.util
 from pathlib import Path
@@ -13,14 +13,27 @@ _spec.loader.exec_module(chk)
 
 
 def test_every_showcase_id_has_a_slot():
-    """What: README has a slot for all 31 ids. Use when: always. Inputs: none. Output: assert. Side effects: none. Role: the Done-when check."""
+    """What: README plus docs/ have a slot for all 31 ids. Use when: always. Inputs: none. Output: assert. Side effects: reads
+    the slot files. Role: the Done-when check."""
     assert len(chk.SHOWCASE_IDS) == 31
-    assert chk.missing_slots((ROOT / "README.md").read_text(), chk.SHOWCASE_IDS) == []
+    assert chk.missing_slots(chk.slot_text(), chk.SHOWCASE_IDS) == []
+
+
+def test_slot_files_include_the_showcase_index_and_the_rag_doc():
+    """What: the check reads docs/showcase.md and docs/rag-and-guardrails.md, and each holds its slots on its own.
+    Use when: always. Inputs: none. Output: assert. Side effects: reads two files. Role: a renamed or deleted docs file
+    cannot leave the check reading only the README."""
+    names = {p.name for p in chk.slot_files()}
+    assert {"README.md", "showcase.md", "rag-and-guardrails.md"} <= names
+    index = (ROOT / "docs" / "showcase.md").read_text()
+    assert chk.missing_slots(index, chk.SHOWCASE_IDS) == ["3.2"]
+    assert chk.missing_slots((ROOT / "docs" / "rag-and-guardrails.md").read_text(), ["3.2"]) == []
 
 
 def test_check_can_fail():
-    """What: a README without slot 2.3 is reported. Use when: always. Inputs: none. Output: assert. Side effects: none. Role: proves the zero is possible to be non-zero."""
-    text = (ROOT / "README.md").read_text().replace("#### 2.3 ", "#### x ")
+    """What: README plus docs without slot 2.3 is reported. Use when: always. Inputs: none. Output: assert. Side effects:
+    reads the slot files. Role: proves the zero is possible to be non-zero."""
+    text = chk.slot_text().replace("#### 2.3 ", "#### x ")
     assert chk.missing_slots(text, chk.SHOWCASE_IDS) == ["2.3"]
 
 
