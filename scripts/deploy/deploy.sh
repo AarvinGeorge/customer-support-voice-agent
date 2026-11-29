@@ -5,7 +5,7 @@
 #   --state-dir, --out, --restore-db). The release manifest (release-<tag>.json, written by .github/workflows/release.yml) names the
 #   image digests CI pushed after the gates. Variables come from the env file (the shell wins on a clash, as in Compose); names are in
 #   scripts/deploy/required-env.txt. Output: one line per step on stdout; errors on stderr; exit 0 only when every step passed.
-# Side effects: git checkout of the tag (config files: compose, Caddyfile, data/); docker pulls by digest (never a build), one-shot
+# Side effects: git checkout of the tag (config files: compose, infra/caddy/Caddyfile, data/); docker pulls by digest (never a build), one-shot
 #   jobs and container restarts; a pg_dump backup under <state-dir>/backups; state files in <state-dir>: good (last tag with a green
 #   smoke), rollback_to (what `rollback` restores), pending (an `up` that has not finished), current (the release the containers
 #   were switched to), running (each app service's image reference and id, read from the containers), releases/release-<tag>.json

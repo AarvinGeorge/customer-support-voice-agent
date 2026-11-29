@@ -136,10 +136,10 @@ The healthy-stack checklist, reseeding, several stacks on one machine and local 
 | `services/core` | Identity, accounts, refund rules, actions, tickets, audit, seeds |
 | `services/knowledge` | Ingest (parse, sanitize, chunk, embed), hybrid search, Gate 1, calibration in `config/` |
 | `packages/contracts` | The typed wire contract: Pydantic models, limits, redaction, and the generated TypeScript types |
-| `apps/web` | Next.js app: landing, console (chat, voice dock, cards), observability drawer |
+| `apps/web` | Next.js app: landing, console (chat, voice dock, cards), observability drawer; its design brief and tokens (`PRODUCT.md`, `DESIGN.md`) |
 | [`data/`](data) | `policy.yaml` (rules), `models.yaml` (model registry), `articles/` (help snapshot), `seeds/` (personas, accounts, charges) |
 | [`evals/`](evals) | Golden and retrieval sets, code graders, the runner and the live smoke |
-| `infra/`, `compose.yaml`, `Caddyfile` | Container build files, Postgres init, the stack definition, the edge |
+| `infra/`, `compose.yaml` | Container build files, Postgres init, the edge config (`infra/caddy/Caddyfile`), the stack definition |
 | `scripts/` | Key helper, local CI, migrate, live smoke, guards (descriptors, import guard, README showcase), deploy |
 | `tests/` | Repo-level tests: policy facts in articles, cross-service routes, the required sections of the README and `docs/` |
 | [`docs/`](docs) | [scope](docs/scope.md), [architecture](docs/architecture.md), [RAG and guardrails](docs/rag-and-guardrails.md), [evaluation](docs/evaluation.md), [production](docs/production.md), [showcase index](docs/showcase.md) |

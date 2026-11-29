@@ -112,7 +112,7 @@ def _source_files() -> list[str]:
     return [f for f in out if (f.endswith((".py", ".yaml", ".yml", ".json", ".sql")) or
                                (f.endswith(".md") and "/prompts/" in f))
             and "/tests/" not in f and not f.startswith(("tests/", "spikes/", "scripts/test_", "build-log/"))
-            and f not in ("README.md", "PRODUCT.md", "DESIGN.md")]
+            and f not in ("README.md", "apps/web/PRODUCT.md", "apps/web/DESIGN.md")]
 
 
 def test_every_place_a_gate_or_prompt_lives_is_gated() -> None:

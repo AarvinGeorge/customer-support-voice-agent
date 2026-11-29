@@ -1,5 +1,5 @@
 """What: tests that an unset SITE_ADDRESS cannot silently serve plain http on the VM (review PR #11 I1).
-Use when: editing Caddyfile, compose.yaml or compose.override.yaml, and in CI (needs `docker`; the Caddy test pulls caddy:2-alpine).
+Use when: editing infra/caddy/Caddyfile, compose.yaml or compose.override.yaml, and in CI (needs `docker`; the Caddy test pulls caddy:2-alpine).
 Inputs: none. Run: python3 -m unittest infra/tests/test_edge_env.py from the repo root.
 Output: unittest result. Side effects: runs `docker compose config` and one throwaway `docker run caddy validate`.
 Role: proves the VM form (`-f compose.yaml`) hands Caddy an empty address, that Caddy refuses to start on it, and that local dev still defaults to :80."""
@@ -39,10 +39,10 @@ class SiteAddressTests(unittest.TestCase):
 
     @staticmethod
     def _validate(*env_args: str) -> subprocess.CompletedProcess:
-        """What: run `caddy validate` on the repo Caddyfile in a throwaway container. Use when: testing address handling.
+        """What: run `caddy validate` on the repo Caddyfile (infra/caddy/Caddyfile) in a throwaway container. Use when: testing address handling.
         Inputs: docker `-e` args. Output: the completed process. Side effects: one docker run. Role: test helper."""
         return subprocess.run(
-            ["docker", "run", "--rm", *env_args, "-v", f"{ROOT}/Caddyfile:/etc/caddy/Caddyfile:ro",
+            ["docker", "run", "--rm", *env_args, "-v", f"{ROOT}/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro",
              "caddy:2.11-alpine", "caddy", "validate", "--config", "/etc/caddy/Caddyfile"],
             capture_output=True, text=True,
         )

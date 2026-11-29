@@ -16,7 +16,6 @@ packages/contracts/src/
 data/
 compose.yaml
 compose.override.yaml
-Caddyfile
 infra/
 !infra/tests/
 evals/
