@@ -2,7 +2,7 @@
 
 A customer support agent for a fictional B2B SaaS company. A customer can chat (streamed over SSE) or talk (live voice) with one agent. The agent verifies who the customer is, answers only from the company's help articles through a retrieval-augmented generation (RAG) pipeline, and takes mock account actions such as refunds under rules held in code, not in the prompt. A retrieved answer must pass a retrieval confidence check (Gate 1), and every draft the model writes must pass a claim-by-claim grounding check (Gate 2) before it is shown. Chat and voice call the same stateless agent service, so tools, guardrails and session memory are identical in both. An in-app drawer shows what happened on each turn.
 
-**Status (29 Nov 2026):** R-01 (this release, v1.0) runs locally on the images CI built and tested from `main`. The live URL is pending: the deploy path ([`scripts/deploy/DEPLOY.md`](scripts/deploy/DEPLOY.md)) is rehearsed, not live.
+**Status (29 Nov 2026):** R-01 (this release, v1.0) is live at **https://quillstack-by-aarvingeorge.guildmaster.si**, deployed 29 Nov 2026 19:58 UTC as release `r-01` (commit `4e2641a`), running the exact images CI built and tested, pulled by digest ([`scripts/deploy/DEPLOY.md`](scripts/deploy/DEPLOY.md)). The deploy smoke passed on the live URL (every service ready, one real chat turn).
 
 **Loom walkthrough:** link added when recorded.
 
@@ -31,7 +31,7 @@ Every quality metric in full: [docs/evaluation.md](docs/evaluation.md). Capacity
 
 ## Try it
 
-- **Live URL:** pending. A reviewer needs the access code, which is sent with the submission. Locally, set your own (see [Run locally](#run-locally)).
+- **Live URL:** https://quillstack-by-aarvingeorge.guildmaster.si. A reviewer needs the access code, which is sent with the submission. Locally, set your own (see [Run locally](#run-locally)).
 - **Pick a persona** on the landing page and press **Start**: it pre-fills that persona's account ID in the verification card, but nobody is signed in until the PIN is checked. **Start a conversation** opens one with an empty card. The PINs shown are demo data, on purpose.
 - **Five scenarios to try:** a refund inside the Pro limits (S1), switching that conversation to voice (S2), a member and then an owner asking for a Business refund (S3), off-topic and not-in-the-docs questions (S4), and the demo fault switch (S5). Personas and scenarios: [docs/scope.md](docs/scope.md).
 
