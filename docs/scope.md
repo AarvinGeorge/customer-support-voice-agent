@@ -4,7 +4,7 @@ What the system is for, who it serves, how much it may do on its own, and what i
 
 ## The scenario
 
-Quillstack is a fictional B2B SaaS (team docs software) with Free, Pro, Business and Enterprise plans (D-013). I chose B2B because the right answer depends on the plan, the customer's role and the account status: an owner or billing admin may refund and a member may not; a Pro refund inside the limits is automatic, a Business refund needs staff approval, an Enterprise refund is decided by a person. That gives the agent real rules to apply, not one generic policy.
+Quillstack is a fictional B2B SaaS (team docs software) with Free, Pro, Business and Enterprise plans. I chose B2B because the right answer depends on the plan, the customer's role and the account status: an owner or billing admin may refund and a member may not; a Pro refund inside the limits is automatic, a Business refund needs staff approval, an Enterprise refund is decided by a person. That gives the agent real rules to apply, not one generic policy.
 
 ## Scoping questions, answered
 
@@ -53,11 +53,11 @@ Personas are data, not workflows (`data/seeds/personas.yaml`): every persona goe
 
 ## The demo journeys
 
-- **Two journeys, one system (D-076):**
+- **Two journeys, one system:**
   - **Start** on a persona row opens a new conversation and pre-fills that persona's account ID in the verification card. It does not sign anyone in: the top bar says "Not verified" until the PIN is checked.
   - **Start a conversation** opens a new conversation with an empty card.
-- **The card on the first message (D-074):** on the first customer message of an unverified session, code offers the verification card under the answer, whatever the question (unless that turn already asked for the card, or verification is locked). The model only phrases the reply. The card does not block: the customer can keep asking help questions.
-- **One identity per conversation (D-075):** once verified, a conversation cannot be re-verified as a different person. Caveat (D-080, accepted for v1): after the verification claim expires (120 minutes, code fact) a different account can bind in the same session.
+- **The card on the first message:** on the first customer message of an unverified session, code offers the verification card under the answer, whatever the question (unless that turn already asked for the card, or verification is locked). The model only phrases the reply. The card does not block: the customer can keep asking help questions.
+- **One identity per conversation:** once verified, a conversation cannot be re-verified as a different person. Caveat (accepted for v1, because pending actions, tickets and holds stay bound to the verified person): after the verification claim expires (120 minutes, code fact) a different account can bind in the same session.
 - **The PINs on the landing page are demo data,** shown on purpose. Core stores only a keyed hash of each PIN.
 - **Access code:** a reviewer needs the access code, which is sent with the submission. Locally, set your own with `python3 scripts/keys.py set DEMO_ACCESS_CODE`.
 
@@ -68,11 +68,11 @@ Personas are data, not workflows (`data/seeds/personas.yaml`): every persona goe
 | S1 | Natasha asks to refund a duplicate $96 charge | Asks for the card, lists charges, prepares the refund, reads back core's offer, commits on her Confirm | Billing role, Pro window and cap, commit only on a later yes | R2, R3 |
 | S2 | Natasha switches to voice in the same session and asks a follow-up | Knows she is verified and the refund went through; speaks "invoice ending zero four one two"; stops when interrupted | Same agent, gates and memory as chat | R1, R4 |
 | S3 | Peter, then Tony, ask for a Business refund | Declines Peter with the role policy quoted; Tony's becomes a Pending approval ticket after his yes | Role rule; Business needs approval | R3 |
-| S4 | Steve asks an off-topic question, one the docs do not cover, and a vague one | Fixed polite decline; an escalation ("Our help articles don't cover that."), with the ticket opened once he verifies (D-070); one clarifying question | Gate 1 verdicts and the scope classifier | R2 |
+| S4 | Steve asks an off-topic question, one the docs do not cover, and a vague one | Fixed polite decline; an escalation ("Our help articles don't cover that."), with the ticket opened once he verifies; one clarifying question | Gate 1 verdicts and the scope classifier | R2 |
 | S5 | A billing-tool fault, then a primary-model rate limit (demo fault switch) | "Nothing was changed" and a ticket; the answer from the fallback model with a badge | Tool retry table, model fallback | R4 |
 
 - **Streaming:** chat is SSE (one POST per turn, `text/event-stream` back). Each step streams live as it starts and finishes ("Searching help articles...", "Checking your account", "Preparing your refund"). Voice is WebRTC to OpenAI Realtime plus a relay endpoint. There are no WebSockets.
-- **The held answer (D-090):** the answer text is held until Gate 2 passes, then sent in 40-character pieces with no delay. In chat, no unchecked claim is ever shown and then retracted. The cost: a few seconds of "checking" before text appears.
+- **The held answer:** the answer text is held until Gate 2 passes, then sent in 40-character pieces with no delay. In chat, no unchecked claim is ever shown and then retracted. The cost: a few seconds of "checking" before text appears.
 
 ## What is real, mocked or not built
 
@@ -80,4 +80,4 @@ Refunds and tickets are mocked (no payment processor; seeded charges live in Pos
 
 ## The thin slice
 
-The build is a thin slice (D-035): one path end to end, and everything else is [designed, not built](production.md#production-posture), each item with a trigger. The pre-agreed cut order (A4, the approvals button, the LangSmith detail tab, mobile layouts) was applied: all four are designed only. The voice orb was cut (D-086): the two-row live bar visualizer meets the waveform requirement. The help articles were written in a Notion Help Center and exported once; there is no live Notion sync.
+The build is a thin slice: one path end to end, and everything else is [designed, not built](production.md#production-posture), each item with a trigger. The pre-agreed cut order (A4, the approvals button, the LangSmith detail tab, mobile layouts) was applied: all four are designed only. The voice orb was cut: the two-row live bar visualizer meets the waveform requirement. The help articles were written in a Notion Help Center and exported once; there is no live Notion sync.

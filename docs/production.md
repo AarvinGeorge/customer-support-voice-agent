@@ -83,11 +83,11 @@ Done versus planned, with the metric that would prove each. Everything not marke
 - **Cost:** done: prompt caching is on in the middleware. Planned: cache the verifier's fixed prompt (stage 2, an upper bound of about 69 turns/s, estimate), and model routing by turn type; measured by cost per turn. No semantic caching, on purpose (it could cross tiers or accounts).
 - **Quality:** planned, in this order: benchmark Gate 1 properly, tune chunking (cheap, no query-time latency), then a reranker or an answerability check on the top chunks for the G-20 class (adds latency, not yet measured), and threshold calibration by target error rates on a train split; measured by pass^k, three-class F1 and hit rate@5. The full comparison: [Improving the RAG pipeline](rag-and-guardrails.md#improving-the-rag-pipeline).
 - **Failure patterns:** F18 (re-check a rejected claim once, or drop only the unsupported sentence, instead of replacing the whole reply), measured by pass^3 and the Gate 2 rejection rate; F16 (the cold-start search timeout).
-- Each change is measured against the R-01 baseline (the [evals](evaluation.md#metrics) and the [load test](#capacity-per-component)) before it is kept.
+- Each change is measured against the R-01 (this release, v1.0) baseline (the [evals](evaluation.md#metrics) and the [load test](#capacity-per-component)) before it is kept.
 
 ## Deployment
 
-The weakest line today. Images are built once in CI, pushed to GHCR and promoted by digest; the VM never builds (D-072, [`scripts/deploy/DEPLOY.md`](../scripts/deploy/DEPLOY.md)). The release path was rehearsed (r-00) and runs locally; it has not run on a VM, so there is no live URL yet.
+The weakest line today. Images are built once in CI, pushed to GHCR and promoted by digest; the VM never builds, so it runs exactly what CI tested ([`scripts/deploy/DEPLOY.md`](../scripts/deploy/DEPLOY.md)). The release path was rehearsed (r-00) and runs locally; it has not run on a VM, so there is no live URL yet.
 
 ### Run it locally in full
 
@@ -128,27 +128,27 @@ docker compose run --rm ingest_knowledge     # safe to re-run; unchanged article
 
 ## Production posture
 
-Built is the thin slice (D-035). The rows below are designed and not built, so each one has a trigger: the observation that would justify the work. "Designed in" points at the design records by id: the wire contract (07), the architecture (06), the scope (L1) or a decision (D-nnn). The design documents themselves are not in this repository; they are available on request.
+Built is the thin slice: one path end to end. The rows below are designed and not built, so each one has a trigger: the observation that would justify the work. "Designed in" points at the design records by id: the wire contract (07), the architecture (06), the scope (L1), or a decision, given here in plain words. The design documents themselves are not in this repository; they are available on request.
 
-Built ticket posture (D-070): every ticket has a known requester, as described in [How it acts](architecture.md#how-it-acts). `create_ticket` is not offered to the model while the session is unverified.
+Built ticket posture: every ticket has a known requester, as described in [How it acts](architecture.md#how-it-acts). `create_ticket` is not offered to the model while the session is unverified.
 
 | Item | Designed in | Trigger |
 |---|---|---|
-| Tickets for customers who cannot verify (forgotten PIN, lockout) | D-070 | A second identity path exists (email link or SSO sign-in), so such a ticket would have a requester the support team can follow up |
+| Tickets for customers who cannot verify (forgotten PIN, lockout) | Decision: no ticket without a verified customer | A second identity path exists (email link or SSO sign-in), so such a ticket would have a requester the support team can follow up |
 | Approvals UI (`/operator` page) | 07 s2.2 operator rows | A real approver queue exists, or a reviewer asks to see the operator step |
 | Ops router and core operator endpoints (login, approvals, approve, reject, resolve, close), with the operator sign-in limit | 07 s3.5, s2.2 | Same as the approvals UI |
 | A2 billing email change and step-up PIN | 07 s3.1 step-up, s3.3; L1 s5 A2 | Next build window after the Loom; needed before any account-takeover-sensitive action ships |
-| A4 grace extension | L1 s5 A4; D-018 | `FEATURE_A4` after a green build window |
+| A4 grace extension | L1 s5 A4; decision: build A4 only if the core was done in time | `FEATURE_A4` after a green build window |
 | Notification preferences (act alone) | 07 s3.2 | Customers ask for preference changes in support volume |
-| Live Notion sync: source connector for any Notion workspace, incremental sync by last edit time and content hash with deletes, weekly scheduler and Sync now, policy drift check against `policy.yaml`, re-embed only changed chunks, then Gate 1 recalibration and a golden regression run before publishing | 07 s16; D-034 | Articles change more than once a week, or a second author edits them |
-| LangSmith detail tab and `/api/traces` proxy | 07 s2.2, s2.3 `TraceDetail`; D-087 | The drawer needs per-run detail beyond the app's own SSE usage events |
+| Live Notion sync: source connector for any Notion workspace, incremental sync by last edit time and content hash with deletes, weekly scheduler and Sync now, policy drift check against `policy.yaml`, re-embed only changed chunks, then Gate 1 recalibration and a golden regression run before publishing | 07 s16; decision: export the articles once now, live sync later | Articles change more than once a week, or a second author edits them |
+| LangSmith detail tab and `/api/traces` proxy | 07 s2.2, s2.3 `TraceDetail`; decision: no LangSmith link in the product | The drawer needs per-run detail beyond the app's own SSE usage events |
 | Drawer chunk proxy (`GET /api/chunks/{chunk_id}`) and knowledge `GET /v1/chunks/{chunk_id}` | 07 s2.2, s4.2 | The drawer needs to show the full text of a cited chunk (proposed) |
-| LLM judge and model comparison matrix | 06 s19; D-027 | Free-text cases the code graders cannot score, or a model switch decision |
+| LLM judge and model comparison matrix | 06 s19; decision: evaluation designed as its own component | Free-text cases the code graders cannot score, or a model switch decision |
 | Mocked-model load test on the VM (the laptop run is done, see [Capacity per component](#capacity-per-component)) | 06 s14 | Before the live URL takes real traffic, to size the VM |
-| Live public URL on the VM | D-072; `scripts/deploy/DEPLOY.md` | The VM is provided; the URL is shared only after provider spend caps are set |
+| Live public URL on the VM | Decision: deploy the CI-tested images by digest; `scripts/deploy/DEPLOY.md` | The VM is provided; the URL is shared only after provider spend caps are set |
 | Provider spend caps (an owner action in the provider consoles) | Owner action; no code | Before the URL is shared |
-| Mobile layouts | D-031 cut order | Phone users in the audience |
-| ElevenLabs voice orb | D-086 | A reviewer or user asks for richer voice feedback; the bars meet the waveform requirement |
+| Mobile layouts | The cut order agreed before the build | Phone users in the audience |
+| ElevenLabs voice orb | Decision: orb cut from this release | A reviewer or user asks for richer voice feedback; the bars meet the waveform requirement |
 | Spoken verification (rule V, spike 18) | 07 s7.3 rule V, s14 row 18 | Spike 18 passes on real recordings; until then voice uses the verification card |
 | Gate 2 re-ask (spike 2), and re-checking a rejected claim (F18) | 07 s6.4, s14 row 2; F18 | Golden evidence that a re-ask helps; pass^3 below the single-run rate because of Gate 2 rejections (today G-03, G-14, G-16) |
 | First-token timeout (spike 5) | 07 s6.4, s14 row 5 | First-token stalls observed in real use (only the 10 s attempt cap exists today) |
@@ -170,13 +170,13 @@ Built ticket posture (D-070): every ticket has a known requester, as described i
 | Conversation summarization | 06 s14 | Sessions near the 40-turn cap or about 80k input tokens |
 | Chat turn resume beyond replay | 06 s14 | Dropped streams that replay does not cover (proposed) |
 | Voice reconnect | 06 s14 | Voice calls dropping in real use (proposed) |
-| In progress and Waiting on customer ticket stages | 06 s14; D-018 | Support staff need to track work in flight (proposed) |
+| In progress and Waiting on customer ticket stages | 06 s14; decision: four ticket stages in v1 | Support staff need to track work in flight (proposed) |
 | SLA timers | 06 s14 | A response-time promise is made to customers (proposed) |
 | App-level daily budget counter | 06 s14 | Provider spend caps alone are not enough (proposed) |
 | Event log retention job | 06 s14 | The event tables grow beyond what the demo needs (proposed) |
 | Data retention policy and per-customer deletion | Scaling stage 5 | Before any real customer data is stored |
 | Approval withdrawal (customer withdraws a submitted approval) | 06 s14 | Customers ask to retract a request after submitting it (proposed) |
-| Free-text PIN scanner (07 s11.1) is defence in depth; the secure card is the control. **Caught:** a 4-digit PIN typed or spoken next to a PIN word (also misspelled or joined: "pni", "pim", "pinn", "mypin", "pin#"), "code" near it, an account id right before or after it, or alone while a PIN is awaited; spoken, grouped and cardinal forms with fillers ("four eight, uh, two one"); Unicode digits and zero-width tricks. **Known misses:** crafted encodings (other-language number words, homophones such as "for eight to one", "48two1", hex, roman numerals) and rare natural forms: a PIN with no PIN word, no account id next to it and no awaited verification (including digits split across two messages with no announcing words), or a misspelling outside the listed set | D-060, D-062; 07 s11.1, s7.3 | Before real customer PINs exist: a core-side candidate check (every 4-digit candidate compared with the PIN HMAC, rate limited) |
+| Free-text PIN scanner (07 s11.1) is defence in depth; the secure card is the control. **Caught:** a 4-digit PIN typed or spoken next to a PIN word (also misspelled or joined: "pni", "pim", "pinn", "mypin", "pin#"), "code" near it, an account id right before or after it, or alone while a PIN is awaited; spoken, grouped and cardinal forms with fillers ("four eight, uh, two one"); Unicode digits and zero-width tricks. **Known misses:** crafted encodings (other-language number words, homophones such as "for eight to one", "48two1", hex, roman numerals) and rare natural forms: a PIN with no PIN word, no account id next to it and no awaited verification (including digits split across two messages with no announcing words), or a misspelling outside the listed set | Decisions: the secure card is the control; a number next to an account id counts as a PIN; 07 s11.1, s7.3 | Before real customer PINs exist: a core-side candidate check (every 4-digit candidate compared with the PIN HMAC, rate limited) |
 
 Triggers marked (proposed) are this document's wording: the architecture record names the item as deferred but gives no trigger.
 

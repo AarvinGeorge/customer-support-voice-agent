@@ -63,7 +63,7 @@ Untrusted-data wrapping and the Gate 2 source rule in [Guardrails at a glance](r
 [Tests and CI](evaluation.md#tests-and-ci): one event schema in `packages/contracts` (`src/contracts/events.py`), with generated TypeScript types and a sync check.
 
 #### 3.4 Descriptor on every function, CI-enforced
-[Tests and CI](evaluation.md#tests-and-ci) (D-015).
+[Tests and CI](evaluation.md#tests-and-ci): six labels on every module, class and function, and CI fails when one is missing.
 
 #### 3.5 One policy configuration as the source of truth
 `data/policy.yaml`, read by core, and the article policy test in [Tests and CI](evaluation.md#tests-and-ci).
