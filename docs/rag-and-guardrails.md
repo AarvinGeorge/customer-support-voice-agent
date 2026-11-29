@@ -266,7 +266,8 @@ These are the limits that remain, each with what covers it today.
 - **Voice relay is a prompt rule.**
   - The rule: "Pass every question to the agent and read the answer word for word." It is an instruction to the Realtime model (the voice model that speaks to the customer).
   - Why it is weak: `tool_choice` is `auto` (the model decides whether to call the agent), so nothing in code forces the call or checks the spoken words.
-  - What covers it: the transcript is recorded, but a paraphrase is not blocked live.
+  - What covers it: the voice model has no policy facts, no tool that acts and only this caller's conversation, so a skip can produce unchecked words, never an action or another customer's data; the transcript is recorded, but a paraphrase is not blocked live. How often it happens is not measured.
+  - Proposed fix: Gate 3, a relay gate that switches `tool_choice` to `required` for the next response after a missed relay, then back to `auto` (designed, not built; [Voice](architecture.md#voice)).
   - This is the only built guardrail that is prompt only.
 - **The injection flag is a flag, not a filter.**
   - It is a phrase list.
