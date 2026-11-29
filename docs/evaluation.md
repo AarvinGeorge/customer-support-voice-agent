@@ -14,20 +14,24 @@ Labels: **measured** (read from a run), **derived** (computed from measured dema
 
 ## Metrics
 
-| Metric | Result | Label and caveat |
-|---|---|---|
-| pass^3 (a case counts only if it passes in all 3 runs) | **16 of 20 (0.80)** | Measured. 95% interval 0.58 to 0.92; train 12 of 14, test 4 of 6 |
-| Single-run pass rate | 18 of 20 (0.90) in each of 3 runs | Measured. A different case failed in each run; test split 4, 5, 5 of 6 |
-| Escalated when it should | 4 of 4 escalation cases in every run; 0 unwanted escalations in 51 case-runs | Measured. Effective n is 4, all code-rule escalations; 2 of the 4 are the known limitations and share one question; G-09 is left out of the 51 |
-| Completed without handoff | 45 of 51 (0.88) scripted non-escalation runs | Measured. 12 of the 45 are correct refusals (33 of 39 = 0.85 without them); no real customer confirmed anything |
-| Accepted by the built-in grounding check | 233 of 237 claims | Measured. Self-graded by Haiku, no human labels; false acceptances are unmeasured |
-| Gate 1: unanswerable queries let through | 0 of 11 | Measured. 95% upper bound 0.26; search endpoint at k = 8, not the turn path |
-| Gate 1: decided on its own | 17 of 25, all 17 correct; 8 abstained (weak) | Measured. n 25, provisional thresholds |
-| Gate 1 macro F1 | 0.774 (held-out test split 0.786, n 10) | Measured. An abstention counts as a miss; this project's mapping, not a library default; 4 train queries are calibration probes |
-| Hit rate@5 and MRR@8 | 14 of 14 answerable queries; MRR@8 0.964 | Measured. Saturated; n 14 |
-| Model turn latency | p50 3.3 s, p95 5.9 s (n 141) | Measured. Server side, text path, emulated images, so a real VM may differ; not voice latency |
-| Live smoke on `305c863` | PASS: 4 of 5 plus 1 known limitation | Measured. One run, 12 turns; images built from source, not the GHCR digests |
-| Cost of the 3-run eval baseline | 404 real calls (328 model, 76 embedding); about $0.69 model spend | Calls measured from run ledgers, not invoices; the spend is an estimate from `models.yaml` prices, embeddings not included |
+Columns: **Label** says how the number is known; **Conditions and limits** says how it was run and what it cannot tell you; **Also known as** gives the standard name, and when that name claims more than was measured, says why.
+
+| Metric | Result | Label | Conditions and limits | Also known as |
+|---|---|---|---|---|
+| pass^3 (a case counts only if it passes in all 3 runs) | **16 of 20 (0.80)** | Measured | 95% interval 0.58 to 0.92; train 12 of 14, test 4 of 6 | pass^k consistency (standard name) |
+| Single-run pass rate | 18 of 20 (0.90) in each of 3 runs | Measured | A different case failed in each run; test split 4, 5, 5 of 6 | pass@1 |
+| Escalated when it should | 4 of 4 escalation cases in every run; 0 unwanted escalations in 51 case-runs | Measured | Effective n is 4, all code-rule escalations; 2 of the 4 are the known limitations and share one question; G-09 is left out of the 51 | escalation recall and precision (on n 4) |
+| Completed without handoff | 45 of 51 (0.88) scripted non-escalation runs | Measured | 12 of the 45 are correct refusals (33 of 39 = 0.85 without them); no real customer confirmed anything | resolution rate (not one: nobody confirmed a problem was solved) |
+| Accepted by the built-in grounding check | 233 of 237 claims | Measured | Self-graded by Haiku, no human labels; false acceptances are unmeasured | faithfulness, groundedness (here self-graded, not independently judged) |
+| Gate 1: answer class | precision 1.00 (12 of 12), recall 0.86 (12 of 14), F1 0.923 | Measured | n 25, provisional thresholds; search endpoint at k = 8, not the turn path; the 2 missed went to a clarifying question | precision, recall, F1 (standard names) |
+| Gate 1: decline class | precision 1.00 (5 of 5), recall 0.45 (5 of 11), F1 0.625 | Measured | Same batch; the other 6 went to a clarifying question, the safe path (on purpose, D-083) | precision, recall, F1 (standard names) |
+| Gate 1: unanswerable queries let through | 0 of 11 | Measured | 95% upper bound 0.26; search endpoint at k = 8, not the turn path | false-positive rate |
+| Gate 1: decided on its own | 17 of 25, all 17 correct; 8 abstained (weak) | Measured | n 25, provisional thresholds | coverage; accuracy on decided queries |
+| Gate 1 macro F1 | 0.774 (held-out test split 0.786, n 10) | Measured | An abstention counts as a miss; this project's mapping, not a library default; 4 train queries are calibration probes | macro F1 (standard name) |
+| Hit rate@5 and MRR@8 | 14 of 14 answerable queries; MRR@8 0.964 | Measured | Saturated; n 14 | recall@k (the code computes a hit rate) |
+| Model turn latency | p50 3.3 s, p95 5.9 s (n 141) | Measured | Server side, text path, emulated images, so a real VM may differ; not voice latency | latency |
+| Live smoke on `305c863` | PASS: 4 of 5 plus 1 known limitation | Measured | One run, 12 turns; images built from source, not the GHCR digests | smoke test |
+| Cost of the 3-run eval baseline | 404 real calls (328 model, 76 embedding); about $0.69 model spend | Measured (calls); estimate (spend) | Calls from run ledgers, not invoices; spend from `models.yaml` prices, embeddings not included | eval cost |
 
 ## Known failures
 
