@@ -3,19 +3,26 @@
 #   command. Local dev never loads it, so `docker compose up --build` still builds from source.
 # Inputs: AGENT_IMAGE, CORE_IMAGE, KNOWLEDGE_IMAGE, WEB_IMAGE, each `ghcr.io/aarvingeorge/customer-support-voice-agent/<image>@sha256:<digest>`,
 #   set by deploy.sh from the release manifest (scripts/deploy/release_manifest.py env). A missing one stops Compose with its name.
-# Output: the same services, networks and commands as compose.yaml; only the image source changes.
+# Output: the same services, networks and commands as compose.yaml; only the image source changes, plus a memory and CPU cap on every
+#   service (sized from the 28 Nov load test peaks: agents 298 MiB, postgres 991 MiB) so a deployed stack can share a VM safely:
+#   long-running services total 3,904 MiB and 1.75 CPUs; the five one-off jobs (migrate, seed, ingest) 192 MiB and 0.05 CPUs each,
+#   so every service together is 4,864 MiB and 2.0 CPUs (a shared-VM lane allows 5 GiB and 2 CPUs). Jobs run slower for it, once per deploy.
 # Side effects: none. Role: production runs the artifact CI built once after the gates; `build: !reset` removes the build section,
 #   so no Compose command on this stack can build. The migrate, seed and ingest jobs share their service's image (same Dockerfile
 #   and SERVICE argument; scripts/test_deploy.py checks that pairing against compose.yaml). Each service is written out: Compose
 #   drops a `!reset` reached through a YAML alias, so anchors would silently keep the build section (CI job `compose` checks it).
 services:
-  agent_a: {image: "${AGENT_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null}
-  agent_b: {image: "${AGENT_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null}
-  migrate_agent: {image: "${AGENT_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null}
-  core: {image: "${CORE_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null}
-  seed_core: {image: "${CORE_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null}
-  migrate_core: {image: "${CORE_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null}
-  knowledge: {image: "${KNOWLEDGE_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null}
-  ingest_knowledge: {image: "${KNOWLEDGE_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null}
-  migrate_knowledge: {image: "${KNOWLEDGE_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null}
-  web: {image: "${WEB_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null}
+  agent_a: {image: "${AGENT_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null, mem_limit: 640m, cpus: 0.35}
+  agent_b: {image: "${AGENT_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null, mem_limit: 640m, cpus: 0.35}
+  migrate_agent: {image: "${AGENT_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null, mem_limit: 192m, cpus: 0.05}
+  core: {image: "${CORE_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null, mem_limit: 320m, cpus: 0.2}
+  seed_core: {image: "${CORE_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null, mem_limit: 192m, cpus: 0.05}
+  migrate_core: {image: "${CORE_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null, mem_limit: 192m, cpus: 0.05}
+  knowledge: {image: "${KNOWLEDGE_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null, mem_limit: 384m, cpus: 0.3}
+  ingest_knowledge: {image: "${KNOWLEDGE_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null, mem_limit: 192m, cpus: 0.05}
+  migrate_knowledge: {image: "${KNOWLEDGE_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null, mem_limit: 192m, cpus: 0.05}
+  web: {image: "${WEB_IMAGE:?set by scripts/deploy/deploy.sh from the release manifest}", build: !reset null, mem_limit: 320m, cpus: 0.15}
+  # Services that run a public image get their caps here too (no image or build change).
+  postgres: {mem_limit: 1280m, cpus: 0.25}
+  redis: {mem_limit: 128m, cpus: 0.05}
+  caddy: {mem_limit: 192m, cpus: 0.1}

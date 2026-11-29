@@ -548,14 +548,34 @@ def test_release_override_pins_every_built_service_to_a_release_image() -> None:
     assert not re.search(r"(^|[\s:,{\[])[&*][A-Za-z]", "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#")))
     rel = yaml.load(text, Loader=_yaml_any_tag())["services"]
     built = {name: svc["build"] for name, svc in base.items() if "build" in svc}
-    assert set(rel) == set(built)
+    assert set(built) <= set(rel)
+    # A service compose.yaml does not build (postgres, redis, caddy) may appear only to add resource caps.
+    for name in set(rel) - set(built):
+        assert set(rel[name]) <= {"mem_limit", "cpus"}, (name, rel[name])
     # the image each Compose service gets is the one CI builds from the same build section (release_manifest.IMAGES)
     source = {"AGENT_IMAGE": "agent_a", "CORE_IMAGE": "core", "KNOWLEDGE_IMAGE": "knowledge", "WEB_IMAGE": "web"}
-    for name, svc in rel.items():
+    for name, svc in ((n, rel[n]) for n in built):
         assert svc["build"] == "!reset", name
         m = re.fullmatch(r"\$\{([A-Z_]+):\?[^}]+\}", svc["image"])
         assert m and m.group(1) in source, (name, svc["image"])
         assert built[name] == built[source[m.group(1)]], f"{name} is not built like {source[m.group(1)]}"
+
+
+def test_release_override_caps_every_service_within_a_shared_vm_lane() -> None:
+    """What: every compose.yaml service (all profiles) has a mem_limit and cpus in compose.release.yaml, and the stack totals
+    stay within a shared-VM lane of 5 GiB and 2 CPUs. Use when: pytest. Inputs: none. Output: assert. Side effects: reads files.
+    Role: a deployed stack shares its VM (VM2 lane: 5 GiB, 2 CPUs); a new service without a cap, or a cap that grows the total
+    past the lane, fails here instead of on the VM."""
+    import yaml
+
+    base = yaml.load((ROOT / "compose.yaml").read_text(), Loader=_yaml_any_tag())["services"]
+    rel = yaml.load((ROOT / "scripts/deploy/compose.release.yaml").read_text(), Loader=_yaml_any_tag())["services"]
+    missing = [n for n in base if not (rel.get(n, {}).get("mem_limit") and rel.get(n, {}).get("cpus"))]
+    assert not missing, f"no memory or CPU cap in compose.release.yaml: {missing}"
+    mib = sum(int(str(rel[n]["mem_limit"]).rstrip("m")) for n in base)
+    cpus = sum(float(rel[n]["cpus"]) for n in base)
+    assert mib <= 5 * 1024, mib
+    assert cpus <= 2.0 + 1e-9, cpus
 
 
 def test_manifest_revision_must_match_the_checkout(tmp_path: Path) -> None:
