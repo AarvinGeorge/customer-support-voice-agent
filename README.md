@@ -46,16 +46,18 @@ Every quality metric in full: [docs/evaluation.md](docs/evaluation.md). Capacity
 
 View: [system context](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#system-context). Detail: [docs/architecture.md](docs/architecture.md).
 
-### RAG: retrieval, then two gates
+### RAG: ingest, query time, generation
 
-- **Chunk:** each help article is split by heading, one section per chunk, with no overlap and a target of 150 to 400 tokens; the 10 articles give 81 chunks, most of them shorter than the target (median 69 tokens) because the articles are written one rule per section ([chunking choices and why](docs/rag-and-guardrails.md#32-chunking-choices-and-why)).
-- **Embed and search:** the query and the customer's own words are embedded in one request; a vector search (pgvector) and a keyword search (Postgres full-text) run in parallel, both filtered by plan tier in code.
-- **Fuse:** Reciprocal Rank Fusion (RRF, k = 60) merges the two ranked lists and picks the top 5 chunks.
-- **Gate 1 decides trust:** the best cosine among those 5 against two provisional thresholds gives `pass`, `weak` (one clarifying question) or `none`. A failed search is `error` (escalate, no guess) and a missing calibration is `uncalibrated` (treated as weak).
-- **Gate 2 checks the claims:** a small verifier lists each claim and its source; code accepts a claim only if its source is real evidence, and fails closed.
-- **Two numbers, two jobs:** the RRF score picks what the model reads; the cosine decides whether to trust it.
+- **Ingest (offline, on each deploy; only changed articles are re-embedded):** each help article is split by heading, one section per chunk, with no overlap and a target of 150 to 400 tokens; the 10 articles give 81 chunks, most of them shorter than the target (median 69 tokens) because the articles are written one rule per section ([chunking choices and why](docs/rag-and-guardrails.md#32-chunking-choices-and-why)). A fixed context header is added and each chunk is embedded (`text-embedding-3-small`) and stored with a full-text index.
+- **Query time (every question):**
+  - **Search:** the query and the customer's own words are embedded in one request; a vector search (pgvector) and a keyword search (Postgres full-text) run in parallel, both filtered by plan tier in code.
+  - **Fuse:** Reciprocal Rank Fusion (RRF, k = 60) merges the two ranked lists and picks the top 5 chunks.
+  - **Gate 1 decides trust:** the best cosine among those 5 against two provisional thresholds gives `pass`, `weak` (one clarifying question) or `none`. A failed search is `error` (escalate, no guess) and a missing calibration is `uncalibrated` (treated as weak).
+  - **Two numbers, two jobs:** the RRF score picks what the model reads; the cosine decides whether to trust it.
+- **Generation (every answer):** the model drafts from those chunks; Gate 2, a small verifier, lists each claim and its source, and code accepts a claim only if its source is real evidence, failing closed. The answer is held until Gate 2 passes.
+- **Evaluation measures every stage:** retrieval hit rate@5 and MRR, Gate 1 precision, recall and F1, the grounding check, and pass^3 ([Headline results](#headline-results)).
 
-View: [RAG pipeline](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#rag-pipeline). Detail and the improvement plan: [docs/rag-and-guardrails.md](docs/rag-and-guardrails.md).
+View: [RAG pipeline](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#rag-pipeline). Detail, and how each stage would be improved (idea, today, helps with, trade-off): [docs/rag-and-guardrails.md](docs/rag-and-guardrails.md#improving-the-rag-pipeline).
 
 ### Guardrails: code, a model advising code, or a prompt
 
