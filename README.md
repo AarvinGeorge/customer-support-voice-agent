@@ -77,7 +77,11 @@ View: [RAG pipeline](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#rag-pipel
   - idempotency (a retried change takes effect once);
   - the PIN never enters the model's context in chat.
 - **A model advises, code decides:** Gate 2 and the scope classifier. Code turns their answers into fixed outcomes and fails closed (when a check breaks, code takes the safe path, never the risky one).
-- **A prompt:** only the voice relay ("pass every question to the agent"). Nothing in code forces it, so it is stated as a known problem: a skipped relay could speak an unchecked answer, though the voice model has no policy facts, no action tool and no other customer's data. How often it happens is not measured; the proposed fix is Gate 3, a relay gate ([Voice](docs/architecture.md#voice)).
+- **A prompt:** only the voice relay ("pass every question to the agent"). Nothing in code forces it, so it is a known problem:
+  - a skipped relay could speak an unchecked answer;
+  - the damage is limited: the voice prompt holds no policy facts, the model sees only this caller's conversation, and its only tool is the relay;
+  - how often it happens is not measured;
+  - the proposed fix is Gate 3, a relay gate ([Voice](docs/architecture.md#voice)).
 
 View: [agent internals](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#agent-internals) and [core service](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#core-service). Detail: [docs/rag-and-guardrails.md](docs/rag-and-guardrails.md#guardrails-at-a-glance).
 
