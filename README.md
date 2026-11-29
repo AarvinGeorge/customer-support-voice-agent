@@ -48,22 +48,36 @@ View: [system context](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#system-
 
 ### RAG: ingest, query time, generation
 
-- **Ingest (offline, on each deploy; only changed articles are re-embedded):** each help article is split by heading, one section per chunk, with no overlap and a target of 150 to 400 tokens; the 10 articles give 81 chunks, most of them shorter than the target (median 69 tokens) because the articles are written one rule per section ([chunking choices and why](docs/rag-and-guardrails.md#32-chunking-choices-and-why)). A fixed context header is added and each chunk is embedded (`text-embedding-3-small`) and stored with a full-text index.
+**The problem it solves:** a support agent that answers from memory invents policy. RAG (retrieval-augmented generation: look up the help articles first, then answer only from what was found) keeps answers tied to the articles, and two gates check that the lookup and the answer hold up.
+
+- **Ingest (offline, on each deploy; only changed articles are re-embedded):**
+  - Each help article is split at its headings, one section per chunk (a piece the search can return and the agent can cite), with no overlap.
+  - The target is 150 to 400 tokens (pieces of words). The 10 articles give 81 chunks, most shorter than the target (median 69 tokens), because the articles are written one rule per section ([chunking choices and why](docs/rag-and-guardrails.md#32-chunking-choices-and-why)).
+  - A fixed context header is added, and each chunk is embedded (`text-embedding-3-small`: turned into a list of numbers that captures its meaning) and stored with a full-text index.
 - **Query time (every question):**
-  - **Search:** the query and the customer's own words are embedded in one request; a vector search (pgvector) and a keyword search (Postgres full-text) run in parallel, both filtered by plan tier in code.
-  - **Fuse:** Reciprocal Rank Fusion (RRF, k = 60) merges the two ranked lists and picks the top 5 chunks.
-  - **Gate 1 decides trust:** the best cosine among those 5 against two provisional thresholds gives `pass`, `weak` (one clarifying question) or `none`. A failed search is `error` (escalate, no guess) and a missing calibration is `uncalibrated` (treated as weak).
+  - **Search:** the query and the customer's own words are embedded in one request. A vector search (pgvector: by meaning) and a keyword search (Postgres full-text: by exact words) run in parallel, both filtered by plan tier in code.
+  - **Fuse:** Reciprocal Rank Fusion (RRF, k = 60: merges the two lists by rank position) picks the top 5 chunks.
+  - **Gate 1 decides trust:** code compares the best cosine (a score of how close two texts are in meaning) among those 5 with two provisional thresholds. That gives `pass`, `weak` (one clarifying question) or `none`. A failed search is `error` (escalate, no guess) and a missing calibration is `uncalibrated` (treated as weak).
   - **Two numbers, two jobs:** the RRF score picks what the model reads; the cosine decides whether to trust it.
-- **Generation (every answer):** the model drafts from those chunks; Gate 2, a small verifier, lists each claim and its source, and code accepts a claim only if its source is real evidence, failing closed. The answer is held until Gate 2 passes.
+- **Generation (every answer):**
+  - The model drafts from those chunks.
+  - Gate 2, a small verifier model, lists each claim and its source. Code accepts a claim only if its source is real evidence, and fails closed (an error counts as a fail).
+  - The answer is held until Gate 2 passes, so a customer never sees a sentence that is later withdrawn.
 - **Evaluation measures every stage:** retrieval hit rate@5 and MRR, Gate 1 precision, recall and F1, the grounding check, and pass^3 ([Headline results](#headline-results)).
 
 View: [RAG pipeline](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#rag-pipeline). Detail, and how each stage would be improved (idea, today, helps with, trade-off): [docs/rag-and-guardrails.md](docs/rag-and-guardrails.md#improving-the-rag-pipeline).
 
 ### Guardrails: code, a model advising code, or a prompt
 
-- **Code:** identity, tool visibility, rate limits, refund rules, prepare then commit (no commit tool; commit only on an explicit yes in a later turn), idempotency, audit. The PIN never enters the model's context in chat.
-- **A model advises, code decides:** Gate 2 and the scope classifier. Code turns their answers into fixed outcomes and fails closed.
-- **A prompt:** only the voice relay ("pass every question to the agent"). This is stated as a weak spot.
+**The problem it solves:** this agent can refund money and read account details, and a model can be talked into things. If the rules lived only in the prompt, one clever message could get past them. So the model never holds the keys, and each guardrail says which of three things enforces it.
+
+- **Code** (plain program logic the model cannot change):
+  - identity, tool visibility (the model sees only the tools allowed in this state), rate limits, refund rules and audit;
+  - prepare then commit: there is no commit tool, and an action runs only on an explicit yes in a later turn;
+  - idempotency (a retried change takes effect once);
+  - the PIN never enters the model's context in chat.
+- **A model advises, code decides:** Gate 2 and the scope classifier. Code turns their answers into fixed outcomes and fails closed (when a check breaks, code takes the safe path, never the risky one).
+- **A prompt:** only the voice relay ("pass every question to the agent"). Nothing in code forces it, so it is stated as a weak spot.
 
 View: [agent internals](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#agent-internals) and [core service](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#core-service). Detail: [docs/rag-and-guardrails.md](docs/rag-and-guardrails.md#guardrails-at-a-glance).
 

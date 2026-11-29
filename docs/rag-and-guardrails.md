@@ -22,6 +22,15 @@ How the agent finds the right help article and answers only from it, how each st
 | Precision, recall, F1 | Precision: when it acted, how often it was right. Recall: of the cases it should have caught, how many it caught. F1: one number combining the two |
 | pass^3 | A test conversation counts as passed only if it passes in all 3 runs |
 | Held-out test split | Test questions kept apart and never used to tune anything, so a score on them is fair |
+| Guardrail | A rule that stops the agent doing something unsafe, whatever the model writes |
+| Fail open, fail closed | What a check does when it breaks: fail open lets the request through, fail closed takes the safe path (refuse, or hand over to a person) |
+| Redis | A fast shared store; here it holds the rate-limit counters and the turn lock for both agent replicas |
+| Replica | One running copy of the agent service; two run behind the public entry |
+| Signed cookie | A small token in the browser that the server signed, so it can tell its own token from a forged one |
+| Idempotency | Doing the same request twice has the effect of doing it once |
+| Prepare, then commit | An action is first set up and read back to the customer (prepare), and runs (commit) only after a yes on a later turn |
+| Prompt injection | Text, for example inside an article, that tries to give the model orders |
+| Append-only audit | A log that rows are added to and never edited or deleted |
 
 ## The pipeline at a glance
 
@@ -217,24 +226,54 @@ The core trade-offs across the pipeline: precision against speed and cost, and s
 
 View: [agent internals](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#agent-internals).
 
-The model never holds the keys: it cannot see a PIN, cannot see or call a tool it is not allowed in this state, cannot name the account, role or amount, and has no tool that changes anything.
+**The problem they solve:** this agent can refund money and read account details. A model can be talked into things: a customer, a pasted message or a line hidden in an article can ask it to skip a check, name a bigger amount or reveal someone else's data. If the rules lived only in the prompt, one clever message could get past them.
+
+**What they do:** the model never holds the keys.
+- It cannot see a PIN.
+- It cannot see or call a tool that is not allowed in this state (for example, before the customer is verified).
+- It cannot name the account, the role or the amount; those come from core's records.
+- It has no tool that changes anything. A change happens only in code, after the customer says yes on a later turn.
+
+**Three kinds of enforcement,** named in the last column of the table:
+- **Code:** plain program logic. Nothing the model writes can change it.
+- **Model advises, code decides:** a small model gives an answer, and code turns it into a fixed outcome. If the model fails, code takes the safe outcome.
+- **A prompt:** an instruction to a model that nothing in code checks. Only one guardrail is of this kind (see the weak spots below).
+
+**How to read the table:** each row is one layer a request passes through, from the public entry to the money. "What it stops" names each risk, and the brackets say how in plain words.
 
 | Layer | What it stops | Enforced by |
 |---|---|---|
-| Edge | Direct calls to internal services; oversized bodies (64 KiB); strangers spending model budget (access code and signed cookie); cross-site posts (Origin check); guessed session ids | Code |
-| Rate limits | Loops and scripts (table in [Production](production.md#security-and-audit)); limits fail open if Redis is down, the turn lock fails closed | Code |
-| Input | Overlong or malformed requests (2,000 characters); double submits (replay by `client_turn_id`); two tabs racing a commit (turn lock); a PIN reaching the model, logs or traces (scanner, then masking; a PIN typed in chat is refused before the model runs) | Code |
-| Identity | PIN guessing (3 failures lock the session, 5 in 15 minutes lock the account); rebinding to another person; stale verification (120 minutes) | Code, in core |
-| Retrieval | Answering from a poor match (Gate 1); off-topic answers (scope classifier); prompt injection inside articles (everything the model reads is wrapped as untrusted data; a suspicious chunk is flagged and can never be a claim's source) | Code; the classifier is model advises, code decides |
-| Tools | Hidden tools; endless searching; two prepares in one turn; retried effects | Code |
-| Output | Unsupported claims and promises (Gate 2, fail closed); a wrong answer flashing on screen (held answer); citations to unused sources | Model advises, code decides |
-| Money | Who (verification), how much (core's rules, the amount from core's records), when (a strict yes on a later turn, 10-minute expiry); one commit module; append-only audit | Code, in core |
-| Escalation | Anonymous tickets (every ticket needs a verified customer); duplicate tickets; improvised apologies (fixed lines per reason) | Code |
-| Resilience | A single provider error (1 retry), a provider outage (fallback model), a transient core error (tool retry table), a replica crash (health checks, sweep of killed turns) | Code |
+| Edge | Direct calls to internal services (the public entry routes only to the web app and the agent; core, knowledge, Postgres and Redis are never reachable from outside); oversized bodies (64 KiB); strangers spending model budget (access code and signed cookie: a visitor enters the demo code once and gets a cookie the server can prove it issued); cross-site posts (Origin check: a request that names another website as its origin is refused); guessed session ids (a session belongs to the visitor whose cookie opened it; anyone else gets "not found") | Code |
+| Rate limits | Loops and scripts (caps on turns, sessions and voice calls per session or per IP; table in [Production](production.md#security-and-audit)); limits fail open if Redis is down (the request is allowed and a warning is logged, so an outage of the counter does not block customers), the turn lock fails closed (the turn is refused, so two turns can never run at once) | Code |
+| Input | Overlong or malformed requests (2,000 characters); double submits (replay by `client_turn_id`: every message carries an id from the browser, so a resend gets the first answer back instead of running twice); two tabs racing a commit (turn lock: only one turn per conversation runs at a time; a second gets a conflict); a PIN reaching the model, logs or traces (scanner, then masking: PIN-like numbers are found and masked before the text goes anywhere; a PIN typed in chat is refused before the model runs) | Code |
+| Identity | PIN guessing (3 failures lock the session, 5 in 15 minutes lock the account); rebinding to another person (a session verified as one person cannot switch to another); stale verification (120 minutes, then the customer verifies again) | Code, in core |
+| Retrieval | Answering from a poor match (Gate 1); off-topic answers (scope classifier); prompt injection inside articles (text that tries to give the model orders: everything the model reads is wrapped as untrusted data; a suspicious chunk is flagged and can never be a claim's source) | Code; the classifier is model advises, code decides |
+| Tools | Hidden tools (the model is shown only the tools its verification state and role allow, and a call to any other is blocked); endless searching (at most 8 tool calls and 3 searches per turn); two prepares in one turn (only one action can be set up per turn); retried effects (idempotency: a retried change carries the same key, so it takes effect once) | Code |
+| Output | Unsupported claims and promises (Gate 2, fail closed: an error or a timeout counts as a fail); a wrong answer flashing on screen (held answer: shown only after Gate 2 passes); citations to unused sources (code builds the citations from the sources the accepted claims rest on) | Model advises, code decides |
+| Money | Who (verification), how much (core's rules, the amount from core's records), when (a strict yes on a later turn, 10-minute expiry: the Confirm button, or a reply made only of plain yes words such as "yes" or "go ahead", to an offer that is still open); one commit module (only one module holds the key that can commit); append-only audit (rows are added, never edited or deleted) | Code, in core |
+| Escalation | Anonymous tickets (every ticket needs a verified customer); duplicate tickets (each ticket has a fixed key, so a repeat does not open a second one); improvised apologies (fixed lines per reason) | Code |
+| Resilience | A single provider error (1 retry), a provider outage (fallback model: a second model takes the turn), a transient core error (tool retry table: each tool has its own retry count), a replica crash (health checks take a failed replica out of rotation; a sweep marks the turns it was running as failed, so the customer can try again instead of waiting) | Code |
+
+**The evidence** (measured; caveats in [Evaluation](evaluation.md#metrics)):
+- Gate 1 let 0 of 11 unanswerable questions through to an answer (the search step alone).
+- Gate 2 accepted 233 of 237 claims (self-graded; false acceptances are not measured).
+- The agent escalated in 4 of 4 escalation cases in every run, with 0 unwanted escalations in 51 case-runs. Only 4 distinct cases, all escalations triggered by code rules.
 
 ### Weak spots, stated plainly
 
-- **Voice relay is a prompt rule.** "Pass every question to the agent and read the answer word for word" is an instruction to the Realtime model; `tool_choice` is `auto`, so nothing in code forces the call or checks the spoken words. The transcript is recorded, but a paraphrase is not blocked live. This is the only built guardrail that is prompt only.
-- **The injection flag is a flag, not a filter.** It is a phrase list. The flagged chunk still reaches the model; the defence is the untrusted-data wrapper plus Gate 2's source rule.
-- **The PIN scanner has known misses:** crafted encodings and rare natural forms. It is defence in depth; the secure card is the control ([posture table](production.md#production-posture)).
-- **The CI import guard is narrow:** it scans only tool modules. The stronger guarantee is core's token scopes.
+These are the limits that remain, each with what covers it today.
+
+- **Voice relay is a prompt rule.**
+  - The rule: "Pass every question to the agent and read the answer word for word." It is an instruction to the Realtime model (the voice model that speaks to the customer).
+  - Why it is weak: `tool_choice` is `auto` (the model decides whether to call the agent), so nothing in code forces the call or checks the spoken words.
+  - What covers it: the transcript is recorded, but a paraphrase is not blocked live.
+  - This is the only built guardrail that is prompt only.
+- **The injection flag is a flag, not a filter.**
+  - It is a phrase list.
+  - The flagged chunk still reaches the model.
+  - The defence is the untrusted-data wrapper plus Gate 2's source rule (a flagged chunk can never back a claim).
+- **The PIN scanner has known misses:** crafted encodings and rare natural forms.
+  - It is defence in depth (a second layer, not the main one).
+  - The control is the secure card: a masked form whose PIN goes to core only, never into the conversation ([posture table](production.md#production-posture)).
+- **The CI import guard is narrow:** it scans only tool modules, checking they never import the commit code.
+  - The stronger guarantee is core's token scopes: the token the tools use has no commit scope.
