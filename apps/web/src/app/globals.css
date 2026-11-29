@@ -1,5 +1,5 @@
 /*
- * What: global styles and the design tokens from development/DESIGN.md (D-044) as Tailwind v4 theme variables.
+ * What: global styles and the design tokens from apps/web/DESIGN.md (D-044) as Tailwind v4 theme variables.
  * Use when: imported once by src/app/layout.tsx.
  * Inputs: DESIGN.md frontmatter (colors light and dark, typography, rounded, spacing).
  * Output: CSS custom properties on :root and .dark, Tailwind utilities (bg-paper, text-ink,

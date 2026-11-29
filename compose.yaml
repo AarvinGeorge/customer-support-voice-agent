@@ -74,7 +74,7 @@ services:
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-}   # no default: empty makes Caddy refuse to start (VM must set the domain; local gets :80 from compose.override.yaml)
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
 
