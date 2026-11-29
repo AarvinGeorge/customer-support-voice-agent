@@ -170,7 +170,7 @@ Built ticket posture: every ticket has a known requester, as described in [How i
 | Conversation summarization | 06 s14 | Sessions near the 40-turn cap or about 80k input tokens |
 | Chat turn resume beyond replay | 06 s14 | Dropped streams that replay does not cover (proposed) |
 | Voice reconnect | 06 s14 | Voice calls dropping in real use (proposed) |
-| In progress and Waiting on customer ticket stages | 06 s14; decision: keep approvals minimal in v1 | Support staff need to track work in flight (proposed) |
+| In progress and Waiting on customer ticket stages | 06 s14; decision: four ticket stages in v1 | Support staff need to track work in flight (proposed) |
 | SLA timers | 06 s14 | A response-time promise is made to customers (proposed) |
 | App-level daily budget counter | 06 s14 | Provider spend caps alone are not enough (proposed) |
 | Event log retention job | 06 s14 | The event tables grow beyond what the demo needs (proposed) |

@@ -19,11 +19,11 @@ How the agent finds the right help article and answers only from it, how each st
 | Thresholds (tau_low, tau_high) | The two cosine cut-offs Gate 1 compares against |
 | Hit rate@5 | Of the questions the articles can answer, how often the right chunk was in the top 5 results |
 | MRR (mean reciprocal rank) | How high the right chunk ranks on average; 1.0 means always first |
-| Precision, recall, F1 | Precision: when it acted, how often it was right. Recall: of the cases it should have caught, how many it caught. F1: one number combining the two |
+| Precision, recall, F1 | Precision: when it acted, how often it was right. Recall: of the cases it should have caught, how many it caught. F1: one number combining the two. Macro F1: the plain average of the F1 for each outcome |
 | pass^3 | A test conversation counts as passed only if it passes in all 3 runs |
-| Held-out test split | Test questions kept apart and never used to tune anything, so a score on them is fair |
+| Held-out test split | Test questions kept apart from the questions used for tuning, so a score on them is fair |
 | Guardrail | A rule that stops the agent doing something unsafe, whatever the model writes |
-| Fail open, fail closed | What a check does when it breaks: fail open lets the request through, fail closed takes the safe path (refuse, or hand over to a person) |
+| Fail open, fail closed | What a check does when it breaks: fail open lets the request through, fail closed takes the safe path (refuse, or escalate: a ticket for the support team) |
 | Redis | A fast shared store; here it holds the rate-limit counters and the turn lock for both agent replicas |
 | Replica | One running copy of the agent service; two run behind the public entry |
 | Signed cookie | A small token in the browser that the server signed, so it can tell its own token from a forged one |
@@ -34,7 +34,7 @@ How the agent finds the right help article and answers only from it, how each st
 
 ## The pipeline at a glance
 
-Three stages, and evaluation measures all of them.
+Three stages, plus evaluation, which measures all of them.
 
 1. **Ingest (offline, on each deploy):** each help article is split at its headings into chunks, a short header is added, and each chunk is turned into an embedding and stored. Only articles that changed are embedded again.
 2. **Query time (every question):** the question is turned into an embedding, two searches run (by meaning and by keyword), their results are merged and the top 5 chunks are kept. Then Gate 1 (code) checks how close the best chunk is to the question, and decides whether to trust the results.
@@ -64,7 +64,7 @@ Three stages, and evaluation measures all of them.
 
 **What it produced** (body tokens, code facts):
 - First run (27 Nov 2026, commit `7840195`): 81 chunks, smallest 14 tokens, median 69, largest 203 tokens; 5 in the 150 to 400 band, 76 under 150, none over 400.
-- After the article edits that made every ticket need a verified customer, a recount at `305c863`: 81 chunks, smallest 14, median 69, largest 201; 6 in the band, 75 under 150, 13 under 50, none over 400.
+- After the articles were edited to say every ticket needs a verified customer, a recount at `305c863`: 81 chunks, smallest 14, median 69, largest 201; 6 in the band, 75 under 150, 13 under 50, none over 400.
 - So most chunks are below the target. The articles are short and written one rule per section, and the chunker keeps a section whole rather than gluing unrelated sections together.
 
 **The trade-off:** citations are precise, but a question that needs two rules retrieves two chunks. The Gate 1 thresholds are computed on these chunks. Recommendation (not measured): merge sections up to the band, and test it if the test conversations show answers missing a neighbouring rule.
@@ -78,7 +78,7 @@ Three stages, and evaluation measures all of them.
 
 #### Embedding the query
 - Two texts are embedded in one request: the search query the model wrote, and the customer's own message. Gate 1 uses both, so its decision never rests only on the model's wording.
-- Known issue F16: the first search after a long idle can time out on its single 1.2 s embedding attempt and escalate the conversation; asking again works. The 1.2 s is hard-coded in `search.py` (the `models.yaml` value is not read). The fix is designed, not built ([Production](production.md#reliability)).
+- Known issue F16: the first search after a long idle can time out on its single 1.2 s embedding attempt and escalate the conversation; asking again works. The 1.2 s is hard-coded in `search.py` (the `models.yaml` value is not read). The fix is designed, not merged ([Production](production.md#reliability)).
 
 #### Hybrid search
 **The problem it solves:** customers rarely use the article's words, but sometimes they paste an exact error code. One kind of search misses one of the two.
@@ -110,7 +110,7 @@ Two ways of finding the right section, run at the same time:
 | `error` | The search itself failed | Escalate, with "I won't guess" |
 | `uncalibrated` | No threshold file is loaded | Treated as weak |
 
-**Where the thresholds come from:** they are computed from a fixed list of test questions, never from the demo scenarios (those are checked against the thresholds, not used to set them).
+**Where the thresholds come from:** they are computed from a fixed list of calibration questions, never from the demo scenarios (those are checked against the thresholds, not used to set them).
 - tau_low is the midpoint of the gap between the highest-scoring off-topic question and the lowest-scoring answerable one.
 - tau_high is the lower quartile of the answerable questions' scores. So, on purpose, about a quarter of fair questions score `weak` and get a clarifying question: the system asks rather than guesses.
 - No standard method exists for this, so the thresholds are provisional. Every search response carries `calibration_stale` when the articles no longer match the set the thresholds were computed on.
@@ -118,12 +118,12 @@ Two ways of finding the right section, run at the same time:
 **How well it does** (measured on 25 labelled questions, the search step alone; caveats in [Evaluation](evaluation.md#metrics)): 0 of 11 unanswerable questions were let through to an answer; when it chose to answer it was right 12 of 12 times (precision 1.00), and it let 12 of the 14 answerable questions through (recall 0.86; the other 2 got a clarifying question).
 
 #### The scope classifier (model advises, code decides)
-On a `none` verdict, a small model (Haiku) answers one question: is this off topic, or about the product but not covered by the articles? Code turns "off topic" into a fixed polite decline, and anything else, including a classifier timeout or error, into a handover to a person. A customer is never declined because the classifier was down.
+On a `none` verdict, a small model (Haiku) answers one question: is this off topic, or about the product but not covered by the articles? Code turns "off topic" into a fixed polite decline, and anything else, including a classifier timeout or error, into an escalation (a ticket for the support team). A customer is never declined because the classifier was down.
 
 ### Generation (every answer)
 
 #### Drafting the answer
-- The model writes the reply only from the top 5 chunks that were marked relevant, and cites the articles it used.
+- The model writes the reply from those of the top 5 chunks marked relevant. Code then attaches one set of citations per answer, built from the sources the accepted claims rest on.
 - On a first weak search, it writes one clarifying question instead, following a fixed instruction, and Gate 2 checks that question too. A second weak search in a row escalates.
 - The reply is held, not streamed, until Gate 2 passes, so a customer never sees a sentence that is later withdrawn. The cost: the first word appears only when the whole answer is ready.
 
@@ -146,7 +146,7 @@ On a `none` verdict, a small model (Haiku) answers one question: is this off top
 - **What happened:** the same not-in-the-docs question ("Is there an Android app?") got different Gate 1 verdicts on two runs, because the gate scored only the model's search query, and its wording varies.
 - **Cause and fix:** a safety check must not depend on what the model writes, so the gate now also scores the customer's own words.
 - **The limit that remains:** cosine similarity measures topic overlap, not whether the articles actually answer the question. Every article is about the product, so a question that names the product scores in the weak band even when no article answers it.
-- **The decision:** for v1.0, keep the safe path: one clarifying question, then a handover, never an invented answer. The two test conversations that show this (G-07 and G-15) are tagged known limitations and reported apart, never counted as fixed.
+- **The decision:** for v1.0, keep the safe path: one clarifying question, then an escalation (a ticket), never an invented answer. The two test conversations that show this (G-07 and G-15) are tagged known limitations and reported apart, never counted as fixed.
 
 ## Improving the RAG pipeline
 
@@ -162,7 +162,7 @@ Every row below is a recommendation: not built and not measured. Latency and eff
 
 | Idea | Today | Helps with | Trade-off |
 |---|---|---|---|
-| **Gate 1 graded on three outcomes** (answerable, not in docs, off topic), with precision, recall and F1 for each and a confusion matrix (a table of what it decided against what was right) | Gate 1 decides with two cosine thresholds (0.353 and 0.612, set on 15 test questions, provisional). We grade those decisions against 25 questions with known answers, as two outcomes, answer or decline: F1 0.923 for answering and 0.625 for declining. Declining scores low because an unsure question gets a clarifying question, which this grading counts as a miss. Overall 0.774. Measured on the search step alone, not a full conversation. | Seeing how often the gate answers, clarifies or declines wrongly, for each kind of question. It would replace macro F1 0.774 as the headline number for the gate's decisions | About 30 labelled questions per outcome, half naming the product (today 14, 7 and 4) |
+| **Gate 1 graded on three outcomes** (answerable, not in docs, off topic), with precision, recall and F1 for each and a confusion matrix (a table of what it decided against what was right) | Gate 1 decides with two cosine thresholds (0.353 and 0.612, set on 15 calibration questions, provisional). We grade those decisions against 25 questions with known answers, as two outcomes, answer or decline: F1 0.923 for answering and 0.625 for declining. Declining scores low because an unsure question gets a clarifying question, which this grading counts as a miss. Overall 0.774. Measured on the search step alone, not a full conversation. | Seeing how often the gate answers, clarifies or declines wrongly, for each kind of question. It would replace macro F1 0.774 as the headline number for the gate's decisions | About 30 labelled questions per outcome, half naming the product (today 14, 7 and 4) |
 | **Harder search tests** on labelled question and chunk pairs | Hit rate@5 14 of 14, MRR@8 0.964: every answerable question already finds its chunk (n 14), so these cannot show an improvement | Whether the right chunk is in the top results on questions hard enough to move the score | Labelling time |
 | **Answer quality graded by an independent judge:** faithfulness (no invented claims), citation correctness, answer accuracy | The built-in grounding check accepted 233 of 237 claims, self-graded by Haiku, false acceptances unmeasured; citations graded by code in each test conversation | Whether answers stay true to the articles, judged by something other than the system itself | Judge cost, plus checking the judge against human labels |
 | **More runs per test** (pass^k with a larger k) | pass^3 16 of 20 over 3 runs | Telling a real change from random variation | Each extra run costs a full eval run |
@@ -186,7 +186,7 @@ Measured by: the three-outcome F1 and confusion matrix, pass^3, and turn latency
 | Step | Idea | Today | Helps with | Trade-off |
 |---|---|---|---|---|
 | Query | **Query rewriting:** HyDE (search with a hypothetical answer instead of the question) or several rewordings of the question | The model writes the query; the customer's own words are scored too, in the same embedding request | Finding the right chunk for vague or short questions | An extra model call; it brings back model wording, so the customer's words stay in the score |
-| Embedding call | **A longer deadline with one retry for passing errors** (F16) | One 1.2 s attempt with no retry after a timeout (a fast passing failure is retried once if 2.5 s of budget remain), so a slow first call after a long idle escalates | No handovers caused by a cold start | A slightly longer worst-case search; it changes the service contract, so it needs a recorded decision |
+| Embedding call | **A longer deadline with one retry for passing errors** (F16) | One 1.2 s attempt with no retry after a timeout (a fast passing failure is retried once if 2.5 s of budget remain), so a slow first call after a long idle escalates | No escalations caused by a cold start | A slightly longer worst-case search; it changes the service contract, so it needs a recorded decision |
 | Search | **Tune the number of results and the merge;** BM25 (a standard keyword-scoring formula) for keyword search | Meaning search plus Postgres full-text (`ts_rank_cd`), RRF with 60, top 5, filtered by plan | Finding the right chunk more often | Small; must be measured |
 | Rerank | **A reranker** (a cross-encoder: a model that reads the question and a chunk together and scores "does this chunk answer it") on the top results | None (not built) | Telling "on topic" from "actually answers it", which cosine cannot: G-20, and the Android question (G-07 and G-15), which could then get "not in our docs" straight away | About +100 to 300 ms per search, one dependency, its own thresholds; it fits the 3.0 s search budget (code fact). Trigger to build it: the right chunk outside the top 3 in more than 2 answerable test questions |
 | Decision (Gate 1) | **Thresholds set by a target error rate** over three outcomes, for example "answer a not-in-docs question at most 5% of the time" | tau_low 0.353 (a midpoint) and tau_high 0.612 (a lower quartile), provisional | Consistent `none`, `weak` and `pass` verdicts set by a stated target | Cheap, but it cannot fix the overlap: near-miss and answerable questions both score 0.45 to 0.58. With few answerable training questions, even zero observed errors leaves a wide margin of doubt |
@@ -220,7 +220,7 @@ Each step is checked on the held-out test questions before the next one starts; 
 - **Removing the product name from the scored text:** it would fix the Android question (G-07) only, as a keyword rule for one word, which is a patch; the shared-vocabulary problem is general.
 - **Corpus-centred cosine** (subtracting the average of all chunk embeddings before scoring): it removes the product-name lift, but the same threshold method then lowers tau_low too, so G-07 stays weak and more answerable questions turn weak.
 
-The core trade-offs across the pipeline: precision against speed and cost, and safety first (clarify, then hand over) against answering immediately.
+The core trade-offs across the pipeline: precision against speed and cost, and safety first (clarify, then escalate) against answering immediately.
 
 ## Guardrails at a glance
 

@@ -127,7 +127,7 @@ View: [voice path](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#voice-path)
 | Decision | Alternative rejected | Cost accepted | Why |
 |---|---|---|---|
 | Hold the answer until Gate 2 passes; stream only the steps | Stream tokens as the model writes | A few seconds of "checking"; time to first token equals end-to-end on answer turns | A customer never sees a sentence that a later check withdraws |
-| Ask rather than guess: weak retrieval gets one clarifying question, then a ticket | Answer on any match | Some answerable questions get a clarifying question (G-20) | Never invent an answer; by design about a quarter of the calibration questions score weak |
+| Ask rather than guess: weak retrieval gets one clarifying question, then a ticket | Answer on any match | Some answerable questions get a clarifying question (G-20) | Never invent an answer; by design about a quarter of the answerable calibration questions score weak |
 | Gate 1 is a cosine threshold with provisional thresholds | An answerability classifier or a reranker now | Near-miss and answerable questions overlap in score | Safe for v1.0; the gate also scores the customer's own words |
 | Gate 2 on every draft | Check only drafts that look risky | One more small-model call per turn | Every model-written draft is checked, not only flagged ones |
 | A model judges meaning; code keeps only the fail-closed floor | Regex or keyword rules deciding meaning | Depends on the verifier model | An empty claim list needs a stated reason; no regex decides meaning |

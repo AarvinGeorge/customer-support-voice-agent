@@ -92,7 +92,7 @@ View: [state and memory](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#state
 
 ### Voice: one brain
 
-- OpenAI Realtime is the ears and mouth. It is told to relay every question (a prompt rule, not enforced in code) through one tool, `ask_support_agent`, to the same agent code as chat: same tools, gates, memory and lock. The voice model decides no scope, policy or identity itself.
+- OpenAI Realtime is the ears and mouth. It is told to relay every question (a prompt rule, not enforced in code) through one tool, `ask_support_agent`, to the same agent code as chat: same tools, gates, memory and lock. Scope, policy and identity are decided by the agent, as in chat; the voice model is only told to relay.
 - Audio goes straight from the browser to OpenAI over WebRTC with a short-lived client secret the agent mints.
 - Interruption stops the audio at once and freezes the transcript at what was heard (proven in one live run). Verification uses the card, never a spoken PIN.
 
@@ -111,7 +111,7 @@ View: [turn sequence](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#turn-seq
 | Decision | Alternative rejected | Cost accepted | Why |
 |---|---|---|---|
 | Hold the answer until Gate 2 passes; stream only the steps | Stream tokens as the model writes | A few seconds of "checking"; time to first token equals end-to-end on answer turns | A customer never sees a sentence that a later check withdraws |
-| Ask rather than guess: weak retrieval gets one clarifying question, then a ticket | Answer on any match | Some answerable questions get a clarifying question (G-20) | Never invent an answer; by design about a quarter of the calibration questions score weak |
+| Ask rather than guess: weak retrieval gets one clarifying question, then a ticket | Answer on any match | Some answerable questions get a clarifying question (G-20) | Never invent an answer; by design about a quarter of the answerable calibration questions score weak |
 | A fixed Notion snapshot of the help articles | Live Notion sync | An edit reaches the agent only after re-export and re-ingest | Articles written in Notion, exported once to a fixed copy for CI and evals |
 | A thin slice, the rest designed with triggers | Build everything partly | No operator screen, A2, A4 or live sync in v1 | One path working end to end in the time available |
 | A stateless agent, state in Postgres | Sticky sessions with in-process state | A database read and a Redis lock on every turn | Either replica serves any turn; chat and voice share one session |

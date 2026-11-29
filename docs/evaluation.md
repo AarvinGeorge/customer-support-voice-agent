@@ -8,7 +8,7 @@ Labels: **measured** (read from a run), **derived** (computed from measured dema
 
 **Conditions for every eval number:** scripted customers, graded by code (no human or LLM judge); 3 runs on `305c863`; linux/amd64 images emulated on an arm64 Mac; retrieval thresholds provisional.
 
-- **Golden set:** 22 conversations in [`evals/golden/golden.yaml`](../evals/golden/golden.yaml), split train and test. G-07 and G-15 are known limitations (product-named questions the docs do not cover, where we chose to clarify, then hand over, rather than guess), reported apart, so 20 are graded.
+- **Golden set:** 22 conversations in [`evals/golden/golden.yaml`](../evals/golden/golden.yaml), split train and test. G-07 and G-15 are known limitations (product-named questions the docs do not cover, where we chose to clarify, then escalate, rather than guess), reported apart, so 20 are graded.
 - **Retrieval set:** 25 labelled queries in [`evals/golden/retrieval.yaml`](../evals/golden/retrieval.yaml).
 - **Live smoke:** a short real-model run on a throwaway stack (`scripts/live_smoke.sh`), required by the smoke gate on changes to prompts, gates, models and wiring.
 
@@ -24,7 +24,7 @@ Columns: **Label** says how the number is known; **Conditions and limits** says 
 | Completed without handoff | 45 of 51 (0.88) scripted non-escalation runs | Measured | 12 of the 45 are correct refusals (33 of 39 = 0.85 without them); no real customer confirmed anything | resolution rate (not one: nobody confirmed a problem was solved) |
 | Accepted by the built-in grounding check | 233 of 237 claims | Measured | Self-graded by Haiku, no human labels; false acceptances are unmeasured | faithfulness, groundedness (here self-graded, not independently judged) |
 | Gate 1: answer class | precision 1.00 (12 of 12), recall 0.86 (12 of 14), F1 0.923 | Measured | n 25, provisional thresholds; search step alone (top 8 results), not a full conversation; the 2 missed went to a clarifying question | precision, recall, F1 (standard names) |
-| Gate 1: decline class | precision 1.00 (5 of 5), recall 0.45 (5 of 11), F1 0.625 | Measured | Same batch; the other 6 went to a clarifying question, the safe path (on purpose: we chose to clarify, then hand over, rather than guess) | precision, recall, F1 (standard names) |
+| Gate 1: decline class | precision 1.00 (5 of 5), recall 0.45 (5 of 11), F1 0.625 | Measured | Same batch; the other 6 went to a clarifying question, the safe path (on purpose: we chose to clarify, then escalate, rather than guess) | precision, recall, F1 (standard names) |
 | Gate 1: unanswerable queries let through | 0 of 11 | Measured | 95% upper bound 0.26; search step alone (top 8 results), not a full conversation | false-positive rate |
 | Gate 1: decided on its own | 17 of 25, all 17 correct; 8 abstained (verdict weak, which in a conversation becomes a clarifying question) | Measured | n 25, provisional thresholds | coverage; accuracy on decided queries |
 | Gate 1 macro F1 | 0.774 (held-out test split 0.786, n 10) | Measured | An abstention counts as a miss; this project's mapping of the verdicts to two classes, not a library default; 4 train queries are calibration probes | macro F1 (standard name) |
@@ -39,7 +39,7 @@ Columns: **Label** says how the number is known; **Conditions and limits** says 
 |---|---|---|---|
 | G-20 | A fair question always gets a clarifying question; fails 3 of 3 | Gate 1 scores 0.5837 against tau_high 0.612: cosine measures topic overlap, not answerability | Open; points to the [retrieval improvements](rag-and-guardrails.md#improving-the-rag-pipeline) |
 | G-03, G-14, G-16 | Each passes 2 of 3 runs | One mechanism: when Gate 2 rejects one claim, the whole reply becomes a clarifying line, with no retry; at least 1 of the 4 rejections was a false alarm | Fails safe but costs good answers; fix designed (F18, [posture table](production.md#production-posture)). This is why pass^3 sits below the single-run rate |
-| G-07, G-15 | A product-named question the docs do not cover gets a clarifying question, then a ticket | Cosine measures topic overlap, not answerability, so these score like answerable questions; we chose to clarify, then hand over, rather than guess ([the Gate 1 story](rag-and-guardrails.md#what-the-gate-1-story-taught)) | Known limitations, never counted as fixed |
+| G-07, G-15 | A product-named question the docs do not cover gets a clarifying question, then a ticket | Cosine measures topic overlap, not answerability, so these score like answerable questions; we chose to clarify, then escalate, rather than guess ([the Gate 1 story](rag-and-guardrails.md#what-the-gate-1-story-taught)) | Known limitations, never counted as fixed |
 
 ## Evals turned into fixes
 
