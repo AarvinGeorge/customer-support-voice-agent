@@ -77,7 +77,11 @@ View: [RAG pipeline](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#rag-pipel
   - idempotency (a retried change takes effect once);
   - the PIN never enters the model's context in chat.
 - **A model advises, code decides:** Gate 2 and the scope classifier. Code turns their answers into fixed outcomes and fails closed (when a check breaks, code takes the safe path, never the risky one).
-- **A prompt:** only the voice relay ("pass every question to the agent"). Nothing in code forces it, so it is stated as a weak spot.
+- **A prompt:** only the voice relay ("pass every question to the agent"). Nothing in code forces it, so it is a known problem:
+  - a skipped relay could speak an unchecked answer;
+  - the damage is limited: the voice prompt holds no policy facts, the model sees only this caller's conversation, and its only tool is the relay;
+  - how often it happens is not measured;
+  - the proposed fix is Gate 3, a relay gate ([Voice](docs/architecture.md#voice)).
 
 View: [agent internals](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#agent-internals) and [core service](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#core-service). Detail: [docs/rag-and-guardrails.md](docs/rag-and-guardrails.md#guardrails-at-a-glance).
 
@@ -123,6 +127,7 @@ All decisions and the departures from the standard approach: [docs/architecture.
 
 All recommendations, not measured; each is measured against the R-01 baseline before it is kept.
 
+- **Gate 3, a voice relay gate:** after a missed relay, force the next voice response to go to the agent, then return to natural mode; measured first ([Voice](docs/architecture.md#voice)).
 - **RAG improvements,** in this order: a proper benchmark, chunking tuning, a reranker, a stronger embedding model ([comparison table](docs/rag-and-guardrails.md#improving-the-rag-pipeline)).
 - **F18:** re-check a rejected claim once, or drop only the unsupported sentence, instead of replacing the whole reply (the cause of the three flaky golden cases).
 - **F16:** the first search after a long idle can time out on its single embedding attempt; one longer deadline with one retry.

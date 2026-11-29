@@ -166,6 +166,7 @@ Built ticket posture: every ticket has a known requester, as described in [How i
 | Evaluator-optimizer loop | 06 s14 | A spike plus golden-set evidence that it helps |
 | Sub-agents (supervisor with specialists) | 06 s11, s14 | More than about 15 tools, tool-selection errors above 5 percent in the golden set, or a new domain with conflicting instructions |
 | Circuit breakers and a spend-cap flag | 06 s14 | Sustained provider errors |
+| Gate 3: voice relay gate (switch `tool_choice` to `required` for one response after a missed relay, then back to `auto`) | [Voice](architecture.md#voice) | A benchmark shows the voice model skipping the agent on real questions |
 | Voice sideband (server-side channel to the realtime call) | 06 s14 | Server-enforced voice caps, server-trusted telemetry, or detecting ungrounded realtime speech (the relay is a prompt rule today) |
 | Conversation summarization | 06 s14 | Sessions near the 40-turn cap or about 80k input tokens |
 | Chat turn resume beyond replay | 06 s14 | Dropped streams that replay does not cover (proposed) |

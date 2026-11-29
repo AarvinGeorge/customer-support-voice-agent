@@ -51,7 +51,7 @@ Columns: **Label** says how the number is known; **Conditions and limits** says 
 
 ## What these evals cannot show
 
-No human or independent judge; scripted customers, not real ones; emulated images; provisional thresholds; small n.
+No human or independent judge; scripted customers, not real ones; emulated images; provisional thresholds; small n. Voice relay adherence (how often the voice model skips the agent) is not measured; a benchmark is designed ([Voice](architecture.md#voice)).
 
 ## The benchmark baseline and how to re-run it
 
