@@ -17,7 +17,7 @@ A customer support agent for a fictional B2B SaaS company. A customer can chat (
 | **About 22 turns/s on two agent replicas, 200 concurrent conversations, 0 errors** | Measured on a laptop against a mocked model; never a VM number |
 | **About $0.007 per turn** | Measured on 20 real-model turns, concurrency 1 to 3 |
 
-Labels used throughout: **measured** (read from a run), **derived** (computed from measured demand and a documented or coded limit), **estimate** (a projection of something not built or not run), **code fact** (a setting in the code, not a result), **recommendation** (a plan, not measured). Every metric with its caveat: [docs/evaluation.md](docs/evaluation.md).
+Labels used throughout: **measured** (read from a run), **derived** (computed from measured demand and a documented or coded limit), **estimate** (a projection of something not built or not run), **code fact** (a setting in the code, not a result), **recommendation** (a plan, not measured). Every quality metric with its caveat: [docs/evaluation.md](docs/evaluation.md). Capacity and cost: [docs/production.md](docs/production.md#capacity-per-component).
 
 ## Try it
 
@@ -38,9 +38,10 @@ View: [system context](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#system-
 
 ### RAG: retrieval, then two gates
 
+- **Chunk:** each help article is split by heading, one section per chunk, with no overlap and a target of 150 to 400 tokens; the 10 articles give 81 chunks, most of them shorter than the target (median 69 tokens) because the articles are written one rule per section ([chunking choices and why](docs/rag-and-guardrails.md#32-chunking-choices-and-why)).
 - **Embed and search:** the query and the customer's own words are embedded in one request; a vector search (pgvector) and a keyword search (Postgres full-text) run in parallel, both filtered by plan tier in code.
 - **Fuse:** Reciprocal Rank Fusion (RRF, k = 60) merges the two ranked lists and picks the top 5 chunks.
-- **Gate 1 decides trust:** the best cosine among those 5 against two provisional thresholds gives `pass`, `weak` (one clarifying question), `none`, `error` or `uncalibrated`.
+- **Gate 1 decides trust:** the best cosine among those 5 against two provisional thresholds gives `pass`, `weak` (one clarifying question) or `none`. A failed search is `error` (escalate, no guess) and a missing calibration is `uncalibrated` (treated as weak).
 - **Gate 2 checks the claims:** a small verifier lists each claim and its source; code accepts a claim only if its source is real evidence, and fails closed.
 - **Two numbers, two jobs:** the RRF score picks what the model reads; the cosine decides whether to trust it.
 

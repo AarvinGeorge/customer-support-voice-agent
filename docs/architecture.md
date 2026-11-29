@@ -10,7 +10,7 @@ View: [system context](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#system-
 |---|---|---|
 | Browser (`apps/web`) | Next.js 16.4, React 19.3, Zustand, shadcn/ui on Base UI; holds no secret | Chat with the step trajectory, the voice dock (two-row bars), the drawer (metrics and panel) |
 | OpenAI Realtime | The ears and mouth for voice | One tool, `ask_support_agent(question)`; the browser relays the call to `POST /api/sessions/{sid}/voice/ask` and returns `say` |
-| Caddy | The only public service | TLS on a real domain; SSE unbuffered; `/` to the web container (Next.js server, no secret), `/api` round robin to `agent_a` and `agent_b`, with health checks |
+| Caddy | The only public service | TLS when `SITE_ADDRESS` is a real domain (plain http locally; no VM deploy has run); SSE unbuffered; `/` to the web container (Next.js server, no secret), `/api` round robin to `agent_a` and `agent_b`, with health checks |
 | Agent service | FastAPI, stateless, replicas `agent_a` and `agent_b` | Ingress code (verification, confirmation), then the `create_agent` loop and middleware, then the SSE adapter and the `turn_events` writer; also the voice token mint, `voice/ask` and the transcript post |
 | Core service | FastAPI, internal only | Identity (verify, claims in `session_claims`); accounts and billing reads; policy rules read from `data/policy.yaml`; actions (prepare, status, commit, submit, cancel); tickets and approvals; append-only `audit_events`; `GET /v1/me/context` (semantic and episodic memory) |
 | Knowledge service | FastAPI, internal only | `POST /v1/search` (vector and full-text queries, RRF, top 5, Gate 1 verdict); `GET /v1/corpus`; the ingest CLI job; thresholds in `retrieval_calibration.json` |
