@@ -48,7 +48,7 @@ View: [system context](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#system-
 
 ### RAG: ingest, query time, generation
 
-- **Ingest (once per article change):** each help article is split by heading, one section per chunk, with no overlap and a target of 150 to 400 tokens; the 10 articles give 81 chunks, most of them shorter than the target (median 69 tokens) because the articles are written one rule per section ([chunking choices and why](docs/rag-and-guardrails.md#32-chunking-choices-and-why)). A fixed context header is added and each chunk is embedded (`text-embedding-3-small`) and stored with a full-text index.
+- **Ingest (offline, on each deploy; only changed articles are re-embedded):** each help article is split by heading, one section per chunk, with no overlap and a target of 150 to 400 tokens; the 10 articles give 81 chunks, most of them shorter than the target (median 69 tokens) because the articles are written one rule per section ([chunking choices and why](docs/rag-and-guardrails.md#32-chunking-choices-and-why)). A fixed context header is added and each chunk is embedded (`text-embedding-3-small`) and stored with a full-text index.
 - **Query time (every question):**
   - **Search:** the query and the customer's own words are embedded in one request; a vector search (pgvector) and a keyword search (Postgres full-text) run in parallel, both filtered by plan tier in code.
   - **Fuse:** Reciprocal Rank Fusion (RRF, k = 60) merges the two ranked lists and picks the top 5 chunks.

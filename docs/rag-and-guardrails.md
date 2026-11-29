@@ -6,14 +6,14 @@ The retrieval-augmented generation (RAG) pipeline from chunking to the two gates
 
 The pipeline has three stages, and evaluation measures all of them. View: [RAG pipeline](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#rag-pipeline).
 
-1. **Ingest (once per article change):** split each article by heading, add a fixed context header, embed each chunk, store the vector and a full-text index.
+1. **Ingest (offline, on each deploy; only changed articles are re-embedded):** split each article by heading, add a fixed context header, embed each chunk, store the vector and a full-text index.
 2. **Query time (every question):** embed the model's query and the customer's own words in one request, run a vector search and a keyword search in parallel, fuse the two lists by RRF and keep the top 5; then Gate 1 (code) decides whether the right documents were found.
 3. **Generation (every answer):** the model drafts from the chunks it was given; Gate 2 (a model advises, code decides) checks every claim, and the answer is held until it passes.
 4. **Evaluation (across all three):** retrieval hit rate and MRR measure ingest and search, Gate 1 precision, recall and F1 measure the decision, the grounding check and pass^3 measure generation ([Evaluation](evaluation.md#metrics)).
 
 ## The RAG pipeline
 
-### Ingest (once per article change)
+### Ingest (offline, on each deploy)
 
 #### 3.2 Chunking choices and why
 Chunks follow the help articles' own structure instead of a fixed window. The chunker (`services/knowledge/src/knowledge/ingest/chunker.py`) works in this order:
@@ -60,7 +60,7 @@ On a `none` verdict a Haiku call answers one question: off-topic, or about the p
 ### Generation (every answer)
 
 #### Drafting the answer
-- The agent model writes the reply from those of the top 5 chunks marked relevant. Citations are given at answer level.
+- The agent model writes the reply from those of the top 5 chunks marked relevant. On a weak search it writes one clarifying question instead, from a fixed instruction, and Gate 2 checks that too. Citations are given at answer level.
 - The reply is held, not streamed, until Gate 2 passes, so a customer never sees a sentence that is later withdrawn (D-090). The cost is that time to first token equals the full turn time.
 
 #### Gate 2: is what the model wrote supported? (model advises, code decides)
