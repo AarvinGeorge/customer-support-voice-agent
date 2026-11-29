@@ -123,13 +123,13 @@ Tier and role move an action between rows: the same refund request is allowed fo
 │ AGENT SERVICE  FastAPI, stateless, replicas agent_a + agent_b                    COORDINATE    │
 │ ingress code (verification, confirmation) -> create_agent loop + middleware                    │
 │   -> SSE adapter -> turn_events writer                                                         │
-│ also: voice token mint, voice/ask, transcript post, chunk proxy; [D] voice usage post          │
+│ also: voice token mint, voice/ask, transcript post; [D] chunk proxy, [D] voice usage post      │
 │ [D] ops router (/api/operator/*), [D] trace proxy (/api/traces/{trace_id}), [D] step-up        │
 └────────────────────────────────────────────────────────────────────────────────────────────────┘
 │ CORE_TOKEN_AGENT         │ CORE_TOKEN_COMMIT        │ [D] CORE_TOKEN_OPS  │ KNOWLEDGE_TOKEN_AGENT
 │ caller agent_tools       │ caller agent_commit      │ caller ops          │ caller agent
 │ tool wrappers, ingress   │ structured/confirm.py    │ ops router only     │ search_kb wrapper,
-│ verification, escalation │ only: commit, submit,    │ + X-Operator-Token  │ chunk proxy
+│ verification, escalation │ only: commit, submit,    │ + X-Operator-Token  │ [D] chunk proxy
 │ code: reads, verify,     │ cancel, action status    │ approvals, tickets  │ search, chunks.read
 │ prepare, tickets         │                          │                     │
 ▼                          ▼                          ▼                     ▼
@@ -139,7 +139,7 @@ Tier and role move an action between rows: the same refund request is allowed fo
 │ accounts + billing reads; [D] notification prefs write   │  │ POST /v1/search: vector and      │
 │ policy rules read from data/policy.yaml                  │  │   full-text queries, RRF, top 5, │
 │ actions: prepare, status, commit, submit, cancel         │  │   Gate 1 verdict                 │
-│   ([D] A2 billing email, [D] A4)                         │  │ GET /v1/chunks/{chunk_id}        │
+│   ([D] A2 billing email, [D] A4)                         │  │ [D] GET /v1/chunks/{chunk_id}    │
 │ tickets + approvals ([D] operator endpoints)             │  │ GET /v1/corpus                   │
 │ audit_events, append-only                                │  │ ingest CLI job; thresholds in    │
 │ GET /v1/me/context (semantic + episodic memory)          │  │   retrieval_calibration.json     │
@@ -150,7 +150,7 @@ Tier and role move an action between rows: the same refund request is allowed fo
 │           no service reads another service's schema                                            │
 │ agent:     sessions, voice_sessions, turns, turn_events (trajectories), transcript_items,      │
 │            LangGraph checkpointer tables (working memory)                       REMEMBER       │
-│ core:      accounts, users, charges, session_claims, verify_attempts, operators,               │
+│ core:      accounts, users, charges, session_claims, verify_attempts, meta,                    │
 │            pending_actions, action_history, tickets, ticket_events, idempotency,               │
 │            audit_events                                                                        │
 │ knowledge: articles, chunks (vector(1536) + HNSW cosine, tsvector + GIN), ingest_runs          │
@@ -193,16 +193,16 @@ What the chunker produced from the 10 articles in `data/articles` (body tokens, 
 - The two ranked lists are fused in Python by Reciprocal Rank Fusion (RRF): each chunk scores 1 / (60 + rank) in each list, summed. RRF uses ranks, not raw scores, because the two searches score on different scales. The constant 60 is the default from the original RRF paper, not tuned here. The top 5 chunks are kept, with chunks that carry an error code the customer named sorted first.
 - Two numbers, two jobs: the RRF score decides which 5 chunks the model reads; the cosine decides whether to trust them. An RRF score says nothing about confidence, so Gate 1 does not use it.
 
-#### Gate 1: did we find the right documents? (code)
+#### Gate 1: were the right documents found? (code)
 - A pure function in the knowledge service. It takes the best cosine among the 5 chunks the model will see and compares it with two thresholds: tau_low 0.353 and tau_high 0.612 (code facts, [`services/knowledge/config/retrieval_calibration.json`](services/knowledge/config/retrieval_calibration.json), marked provisional).
 - Two code rules run first: an exact match on a known error code passes; an unknown error code is `none`.
 - Five verdicts: `pass` (answer with a citation), `weak` (one clarifying question; a second weak search in a row escalates), `none` (the scope check below), `error` (search down: escalate, "I won't guess") and `uncalibrated` (treated as weak).
 - Since D-084 the gate scores each chunk by the higher of the model query's cosine and the customer's own words, so the verdict no longer depends only on model-written text. Query and message go in one embedding request.
 - **Scope classifier (model advises, code decides):** on a `none` verdict a Haiku call answers one question: off-topic, or about the product but not covered? Code turns "off-topic" into a fixed polite decline, and anything else, including a classifier timeout or error, into an escalation. A customer is never declined because the classifier was down.
-- **Where the thresholds come from:** tau_low is the midpoint of the gap between the highest off-topic probe score and the lowest answerable probe score; tau_high is the lower quartile of the answerable probe scores (D-052, D-053). By construction about a quarter of answerable probes score weak and get a clarifying question: a deliberate "ask rather than guess" trade. No standard calibration method exists for this; the thresholds are provisional, and every search response carries `calibration_stale` when the corpus no longer matches the one they were set on.
+- **Where the thresholds come from:** computed over the generic probe set only, tau_low is the midpoint of the gap between the highest off-topic probe score and the lowest answerable probe score; tau_high is the lower quartile of the answerable probe scores (D-052, D-053). By construction about a quarter of answerable probes score weak and get a clarifying question: a deliberate "ask rather than guess" trade. No standard calibration method exists for this; the thresholds are provisional, and every search response carries `calibration_stale` when the corpus no longer matches the one they were set on.
 
 #### Gate 2: is what the model wrote supported? (model advises, code decides)
-- Runs on every model draft (D-064). A Haiku verifier lists each claim and its source. Code accepts a claim only if its source is a relevant, unflagged chunk in the session's evidence, a tool result, the account context, a line our code already said, or the agent's stated capabilities. Any other source makes the claim unsupported.
+- Runs on every model draft (D-064). A Haiku verifier lists each claim and its source. Code accepts a claim only if its source is a relevant, unflagged chunk in the session's evidence, a tool result, the account context, a line the agent's code already said, or the agent's stated capabilities. Any other source makes the claim unsupported.
 - Fails closed: a verifier error, a timeout (5 s chat, 3 s voice, code facts), a cut-off reply or no time left all count as a fail. An empty claim list passes only with a stated reason (D-069). A draft that promises an outcome nobody decided ("I've approved your refund") never passes.
 - First fail: the draft is removed and a fixed clarifying line replaces it. Second fail in a row: a ticket. Lines written by code (the read-back, the decline) skip Gate 2 because they are not the model's words.
 - Gate 1 cannot catch an invented sentence; Gate 2 cannot notice a document that was never found. That is why there are two.
@@ -243,7 +243,7 @@ Seven tools. Which ones the model can see depends on the verification level, and
 | Memory type | What it is here | Where | Status |
 |---|---|---|---|
 | Working | The conversation thread and LangGraph checkpoints (`thread_id` = session id), plus `SupportState` (verified flag, cached claims and account context, pending action, weak streak) | Postgres `agent` schema | Built; shared by chat and voice through one session id |
-| Semantic | Account facts: plan, role, contract status, charges | Core (`GET /v1/me/context`), read at verification and refreshed at the start of every verified turn; the checkpoint holds only a cached copy | Built, as lookups; core stays the authority |
+| Semantic | Account facts: plan, role, contract status, seats (charges are read on demand by `list_charges`) | Core (`GET /v1/me/context`), read at verification and refreshed at the start of every verified turn; the checkpoint holds only a cached copy | Built, as lookups; core stays the authority |
 | Episodic | What happened before, at account level: committed actions, open tickets, a live pending action | Core records | Built (account level). Not built: earlier conversations, closed tickets |
 | Procedural | How to behave | A fixed prompt, `data/policy.yaml` and the escalation rules, in git | Deliberately not learned in v1 |
 
@@ -289,7 +289,7 @@ The model never holds the keys: it cannot see a PIN, cannot see or call a tool i
 - **Audio goes straight from the browser to OpenAI** over WebRTC, using a short-lived client secret the agent mints, so the browser never holds the API key. The server fixes the voice prompt and its one tool when it mints, so a tampered browser cannot change them. Voice calls are limited to 3 per hour per IP; a voice session lasts at most 600 s (code facts).
 - **Waveform:** a two-row live bar visualizer (Agent and You), live transcripts and state labels ("Go ahead, I'm listening.", "Checking with the support agent."). The orb was designed and cut (D-086).
 - **Interruption:** when the customer talks over the agent, the agent's audio stops at once, the transcript freezes at what was actually heard ("Audio stopped here. The full answer stays in text."), and the next request tells the agent it was interrupted. Proven in one live run on the `ddebd31` images.
-- **Verification in voice uses the card,** never a spoken PIN; spoken verification is designed, not built. A number in a voice transcript is redacted.
+- **Verification in voice uses the card,** never a spoken PIN; spoken verification is designed, not built. A PIN-like number in a voice question or transcript is redacted (the turn is not refused, as it is in chat).
 - **Speakable ids:** the agent says "invoice ending zero four one two" and dates in words, and cites its answer from the shared session memory.
 - No voice latency was measured.
 
@@ -342,7 +342,7 @@ The model never holds the keys: it cannot see a PIN, cannot see or call a tool i
 - **CI:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs ruff, pyright, pytest per package, web lint, `tsc --noEmit` and tests, a gitleaks secret scan, contracts sync, the import guard, descriptors, compose config and the Postgres tests. Branch protection on `main` requires 15 checks, strict (the branch must be up to date). `scripts/ci_local.sh` runs the same checks locally as a backup gate (D-068, D-073).
 - **Descriptors on all code (D-015):** every module, class and function carries a doc comment with six labels: What, Use when, Inputs, Output, Side effects, Role. `scripts/check_descriptors.py` fails CI when one is missing.
 - **Modular separation:** `apps/web`, `services/agent`, `services/core`, `services/knowledge` and `packages/contracts`, each with its own `pyproject.toml` or `package.json`; no service reads another's schema.
-- **A green test counts only if it was shown red once.** A check is trusted only after a mutation or positive control made it fail. Example: the first live smoke had a false positive in its S1 check; it was fixed with a test that fails on the old code (commit `96e0f6f`, [`build-log/reports/live-smoke-first-run.md`](build-log/reports/live-smoke-first-run.md)). Another: the golden case G-22 adds a grader that fails when the weak turn is missing ([`build-log/reports/golden-g22-moved-on.md`](build-log/reports/golden-g22-moved-on.md)).
+- **A green test counts only if it was shown red once.** A check is trusted only after a mutation or positive control made it fail. Example: the first live smoke had a false positive in its clarify check (it failed the S3 owner approval case, which had behaved correctly); it was fixed with a test that fails on the old code (commit `96e0f6f`, [`build-log/reports/live-smoke-first-run.md`](build-log/reports/live-smoke-first-run.md)). Another: the golden case G-22 adds a grader that fails when the weak turn is missing ([`build-log/reports/golden-g22-moved-on.md`](build-log/reports/golden-g22-moved-on.md)).
 - **Fakes hide real behaviour:** unit tests on fake models once passed while the real model failed, so any change to prompts, gates, `models.yaml`, middleware or wiring needs real-model proof (the smoke gate or a golden run).
 
 ### Evals
@@ -361,7 +361,7 @@ The model never holds the keys: it cannot see a PIN, cannot see or call a tool i
 | Accepted by the built-in grounding check | 233 of 237 claims | Measured. Self-graded by Haiku, no human labels; false acceptances are unmeasured |
 | Gate 1: unanswerable queries let through | 0 of 11 | Measured. 95% upper bound 0.26; search endpoint at k = 8, not the turn path |
 | Gate 1: decided on its own | 17 of 25, all 17 correct; 8 abstained (weak) | Measured. Provisional thresholds |
-| Gate 1 macro F1 | 0.774 (held-out test split 0.786, n 10) | Measured. An abstention counts as a miss; our mapping, not a library default; 4 train queries are calibration probes |
+| Gate 1 macro F1 | 0.774 (held-out test split 0.786, n 10) | Measured. An abstention counts as a miss; this project's mapping, not a library default; 4 train queries are calibration probes |
 | Hit rate@5 and MRR@8 | 14 of 14 answerable queries; MRR@8 0.964 | Measured. Saturated; n 14 |
 | Model turn latency | p50 3.3 s, p95 5.9 s (n 141) | Measured. Server side, text path, emulated images, so a real VM may differ; not voice latency |
 | Live smoke on `305c863` | PASS: 4 of 5 plus 1 known limitation | Measured. One run, 12 turns; images built from source, not the GHCR digests |
@@ -380,7 +380,7 @@ The model never holds the keys: it cannot see a PIN, cannot see or call a tool i
 1. The first live smoke found two real defects before any merge: a grounded answer labelled as a clarify, and Gate 2 removing a correct decline (D-064 to D-066).
 2. A later smoke caught the S4 question never escalating: the weak streak was read from a label instead of the Gate 1 result. That became D-089; S4 now escalates on the safe path (it is the 1 known limitation in the `305c863` smoke, not "fixed").
 3. Running every case three times exposed the flaky claim check (G-03, G-14, G-16), which led to a root-cause analysis and the F18 fix design.
-4. The load test showed our own CPU as the first wall and the designed admission limit about 8 times too low (derived), which set the first two scaling stages.
+4. The load test showed the system's own CPU as the first wall and the designed admission limit about 8 times too low (derived), which set the first two scaling stages.
 5. G-20 in the weak band points to the retrieval improvement order: benchmark, chunking, then a reranker or answerability check.
 
 **What these evals cannot show:** no human or independent judge; scripted customers, not real ones; emulated images; provisional thresholds; small n.
@@ -389,7 +389,7 @@ The model never holds the keys: it cannot see a PIN, cannot see or call a tool i
 
 ### Observability drawer and traces
 
-Each turn's `turn.completed` event carries usage and gate data, and the drawer ("Inspect") reads our own SSE events:
+Each turn's `turn.completed` event carries usage and gate data, and the drawer ("Inspect") reads the app's own SSE events:
 
 - **Metric strip:** end-to-end latency, first-status time, time to first token, tokens, cached tokens, estimated cost, models used, the fallback flag, and "Served by" (which replica served the turn). Time to first token equals end-to-end on answer turns, because the answer is held until Gate 2 passes.
 - **One panel:** the tool steps, the Gate 1 score against its thresholds (with a "provisional" pill), each Gate 2 claim with its source, rule reason codes, the action outcome and any escalation, and a Decisions list (identity, Gate 1, Gate 2, fallback).
@@ -413,8 +413,8 @@ Each turn's `turn.completed` event carries usage and gate data, and the drawer (
 | Next provider bounds | Sonnet requests 108, OpenAI embeddings 83 turns/s | Derived |
 | Per-IP limit (60 turns per hour) | 22 turns/s needs at least 1,320 distinct client IPs | Derived |
 
-- **The first wall was our own CPU,** not the provider: each replica is a single process, and knowledge saturates at the same point.
-- **Past the limit:** at 300 users, 210 turns failed (9.6%); at 400, 1,445 (53.8%). They show as INTERNAL errors from a 2 s checkpointer-pool timeout (each replica has two Postgres pools of 4, app and checkpointer, code fact). Most failed turns had already made all three model calls. Clean load shedding is designed, not built.
+- **The first wall was the system's own CPU,** not the provider: each replica is a single process, and knowledge saturates at the same point.
+- **Past the limit:** at 300 users, 210 turns failed (9.6%); at 400, 1,445 (53.8%). They show as INTERNAL errors from a 2 s checkpointer-pool timeout (each replica has two Postgres pools of 4, app and checkpointer, plus a pool of 2 for the turn-event writer, code facts). Most failed turns had already made all three model calls. Clean load shedding is designed, not built.
 - **The designed admission limit (8 per replica) would cap a replica near 1.4 turns/s, about 8 times below the measured 11** (derived; assumes the limit is held for the whole turn). It must be sized from data before it is built.
 - **Not measured:** core, verified flows, actions, tickets and voice capacity, and any ceiling for Postgres, Redis or Caddy. The planned VM (2 vCPU, 4 GB) will bind first, well below 22 turns/s, with no number yet (estimate, direction only).
 
@@ -423,8 +423,8 @@ Each turn's `turn.completed` event carries usage and gate data, and the drawer (
 | Stage | Change | Binds before | Binds after | Throughput | Label |
 |---|---|---|---|---|---|
 | 0. Today | 2 agent replicas, 1 knowledge process, 1 box | Single-process CPU in the agents (94% of a core) and, at the same point, knowledge (98%) | (now) | About 22 turns/s | Measured; the knowledge bind is derived (weak) |
-| 1. Tune the box | A second uvicorn worker per container, for the agents and knowledge (agent replicas alone buy about nothing, because knowledge saturates too) | Our CPU | The provider's input-token limit | About 30 turns/s | Estimate: laptop only, assumes linear scaling per process, not run |
-| 2. Protect the LLM budget | Size the admission limit from the data; cache the verifier's fixed prompt | Provider tier, about 30 | The next provider bound | At most about 69 turns/s; then embeddings 83 and Sonnet requests 108 | Estimate, upper bound: needs a prompt restructure, not built or tested |
+| 1. Tune the box | A second uvicorn worker per container, for the agents and knowledge (agent replicas alone buy about nothing, because knowledge saturates too) | The system's own CPU | The provider's input-token limit | About 30 turns/s | Estimate: laptop only, assumes linear scaling per process, not run |
+| 2. Protect the LLM budget | Size the admission limit from the data; cache the verifier's fixed prompt | Provider tier, about 30 | The next provider bound | At most about 69 turns/s; then embeddings 83 and Sonnet requests 108 | Estimate, upper bound: needs a prompt restructure, not built or tested. 83 and 108 are derived |
 | 3. State off the box | Pooling and managed state | Not measured | Not measured | No number | Recommendation |
 | 4. Horizontal autoscaling | Agent and knowledge processes on a platform | Not measured | Not measured | No number | Recommendation |
 | 5. Data | Retention, partitioning, per-customer deletion | Not throughput | Not throughput | No number | Recommendation |
@@ -477,14 +477,15 @@ Built ticket posture (D-070): every ticket has a known requester, as described i
 
 | Item | Designed in | Trigger |
 |---|---|---|
-| Tickets for customers who cannot verify (forgotten PIN, lockout) | D-070 | A second identity path exists (email link or SSO sign-in), so such a ticket would have a requester our team can follow up |
+| Tickets for customers who cannot verify (forgotten PIN, lockout) | D-070 | A second identity path exists (email link or SSO sign-in), so such a ticket would have a requester the support team can follow up |
 | Approvals UI (`/operator` page) | 07 s2.2 operator rows | A real approver queue exists, or a reviewer asks to see the operator step |
 | Ops router and core operator endpoints (login, approvals, approve, reject, resolve, close), with the operator sign-in limit | 07 s3.5, s2.2 | Same as the approvals UI |
 | A2 billing email change and step-up PIN | 07 s3.1 step-up, s3.3; L1 s5 A2 | Next build window after the Loom; needed before any account-takeover-sensitive action ships |
 | A4 grace extension | L1 s5 A4; D-018 | `FEATURE_A4` after a green build window |
 | Notification preferences (act alone) | 07 s3.2 | Customers ask for preference changes in support volume |
 | Live Notion sync: source connector for any Notion workspace, incremental sync by last edit time and content hash with deletes, weekly scheduler and Sync now, policy drift check against `policy.yaml`, re-embed only changed chunks, then Gate 1 recalibration and a golden regression run before publishing | 07 s16; D-034 | Articles change more than once a week, or a second author edits them |
-| LangSmith detail tab and `/api/traces` proxy | 07 s2.2, s2.3 `TraceDetail`; D-087 | The drawer needs per-run detail beyond our own SSE usage events |
+| LangSmith detail tab and `/api/traces` proxy | 07 s2.2, s2.3 `TraceDetail`; D-087 | The drawer needs per-run detail beyond the app's own SSE usage events |
+| Drawer chunk proxy (`GET /api/chunks/{chunk_id}`) and knowledge `GET /v1/chunks/{chunk_id}` | 07 s2.2, s4.2 | The drawer needs to show the full text of a cited chunk (proposed) |
 | LLM judge and model comparison matrix | 06 s19; D-027 | Free-text cases the code graders cannot score, or a model switch decision |
 | Mocked-model load test on the VM (the laptop run is done, see Production readiness) | 06 s14 | Before the live URL takes real traffic, to size the VM |
 | Live public URL on the VM | D-072; `scripts/deploy/DEPLOY.md` | The VM is provided; the URL is shared only after provider spend caps are set |
@@ -558,7 +559,7 @@ docker compose run --rm ingest_knowledge     # safe to re-run; unchanged article
 - **After changing a migration:** `scripts/migrate.sh` rebuilds and reruns the three migrate jobs.
 - **Reseed** (demo dates are relative to the seeding day, so data ages): `DEMO_RESEED=true docker compose run --rm seed_core python -m core.seeds --reseed`. It wipes the core tables except `audit_events`.
 - **Several stacks on one machine:** give each its own `COMPOSE_PROJECT_NAME`, `EDGE_SUBNET` (with the same value in `FORWARDED_ALLOW_IPS`) and `EDGE_PORT` (with `SITE_ORIGIN=http://localhost:<EDGE_PORT>`) in `.env`.
-- **Local development** adds `compose.override.yaml` automatically (source mounted, uvicorn reload). The VM uses the released images by digest; see [`scripts/deploy/DEPLOY.md`](scripts/deploy/DEPLOY.md).
+- **Local development** adds `compose.override.yaml` automatically (source mounted, uvicorn reload). A VM deploy uses the released images by digest; see [`scripts/deploy/DEPLOY.md`](scripts/deploy/DEPLOY.md).
 - **Local checks:** `scripts/ci_local.sh` runs the CI checks (for example `scripts/ci_local.sh repo-tests`).
 
 ## Repository map
