@@ -87,7 +87,7 @@ Done versus planned, with the metric that would prove each. Everything not marke
 
 ## Deployment
 
-The weakest line today. Images are built once in CI, pushed to GHCR and promoted by digest; the VM never builds, so it runs exactly what CI tested ([`scripts/deploy/DEPLOY.md`](../scripts/deploy/DEPLOY.md)). The release path was rehearsed (r-00) and runs locally; it has not run on a VM, so there is no live URL yet.
+The weakest line today. Images are built once in CI, pushed to GHCR and promoted by digest; the VM never builds, so it runs exactly what CI tested ([`scripts/deploy/DEPLOY.md`](../scripts/deploy/DEPLOY.md)). The release path was rehearsed (r-00), then release `r-01` (commit `4e2641a`) was deployed to a shared VM on 29 Nov 2026 at 19:58 UTC: https://quillstack-by-aarvingeorge.guildmaster.si. The VM also runs other workloads, so every service has a memory and CPU cap (4,864 MiB and 2.0 CPUs in total, `scripts/deploy/compose.release.yaml`). The deploy smoke passed on the live URL; idle use read on the VM was about 673 MiB.
 
 ### Run it locally in full
 
