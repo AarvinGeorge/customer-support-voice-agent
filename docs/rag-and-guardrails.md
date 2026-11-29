@@ -60,7 +60,7 @@ On a `none` verdict a Haiku call answers one question: off-topic, or about the p
 ### Generation (every answer)
 
 #### Drafting the answer
-- The agent model writes the reply from the top 5 chunks, and only chunks marked relevant reach it. Citations are given at answer level.
+- The agent model writes the reply from those of the top 5 chunks marked relevant. Citations are given at answer level.
 - The reply is held, not streamed, until Gate 2 passes, so a customer never sees a sentence that is later withdrawn (D-090). The cost is that time to first token equals the full turn time.
 
 #### Gate 2: is what the model wrote supported? (model advises, code decides)
@@ -86,9 +86,9 @@ Every row is a recommendation, not built and not measured. Latency and effort fi
 
 | Idea | Today | Helps with | Trade-off |
 |---|---|---|---|
-| **Gate 1 as a three-class classifier:** per-class precision, recall and F1 (answerable, not in docs, off topic) and a confusion matrix | Two decision classes on 25 labelled queries: answer F1 0.923, decline F1 0.625, macro F1 0.774; thresholds set on 15 probes, provisional | How often the gate answers, clarifies or declines wrongly, per class | About 30 labelled questions per class, half naming the product (today 14, 7 and 4) |
+| **Gate 1 as a three-class classifier:** per-class precision, recall and F1 (answerable, not in docs, off topic) and a confusion matrix | Two decision classes on 25 labelled queries (search endpoint at k = 8, not the turn path; an abstention counted as a miss): answer F1 0.923, decline F1 0.625, macro F1 0.774; thresholds set on 15 probes, provisional | How often the gate answers, clarifies or declines wrongly, per class. It becomes the baseline: three-class F1 and the confusion matrix replace macro F1 0.774 as the headline retrieval number | About 30 labelled questions per class, half naming the product (today 14, 7 and 4) |
 | **Harder retrieval metrics** on labelled question and chunk pairs | Hit rate@5 14 of 14, MRR@8 0.964: saturated on n 14, so it cannot show an improvement | Whether the right chunk is in the top k on questions hard enough to move | Labelling time |
-| **Generation metrics from an independent judge:** faithfulness, citation correctness, answer accuracy | The built-in grounding check accepted 233 of 237 claims, self-graded by Haiku; citations graded by code per golden case | Whether answers stay true to the docs, judged by something other than the system itself | Judge cost, plus calibrating the judge against human labels |
+| **Generation metrics from an independent judge:** faithfulness, citation correctness, answer accuracy | The built-in grounding check accepted 233 of 237 claims, self-graded by Haiku, false acceptances unmeasured; citations graded by code per golden case | Whether answers stay true to the docs, judged by something other than the system itself | Judge cost, plus calibrating the judge against human labels |
 | **pass^k over more runs** | pass^3 16 of 20 over 3 runs | Telling a real change from sampling noise | k times the eval cost |
 | **Eval-driven loop:** tune on train, judge on the held-out test split | The golden and retrieval sets are split train and test (retrieval: 15 and 10); no loop yet | Steady, measured improvement | Overfitting if the test split leaks |
 
@@ -101,7 +101,7 @@ Measured by: held-out three-class F1, hit rate@5 and pass^3, and whether G-20 cl
 | **Chunking:** merge sections up to the 150 to 400 token band; keep tables and lists whole | Split by heading, no overlap: 81 chunks, median 69 tokens, 6 in the band | Sharper vectors: answerable questions such as G-20 score higher, near-misses lower; fewer answers missing a neighbouring rule | Re-ingest and recalibrate; more tokens per answer |
 | **Contextual retrieval:** a model-written document and section summary prepended to each chunk | A fixed context header (article path, tiers, updated date), with no model call | Chunks that make sense out of context | A model call per chunk at ingest; the product name on every chunk could raise the product-name lift, so it must be measured |
 | **Synthetic questions per chunk** (doc2query): embed the questions each chunk answers | None | Matching customer-style questions to answer-shaped text | A model call per chunk at ingest; the questions need review |
-| **A stronger or fine-tuned embedding model,** for example `text-embedding-3-large` (3,072 dimensions) | `text-embedding-3-small`, 1,536 dimensions | Better separation between answerable and near-miss questions | Higher cost per embedding, a larger index, a full re-embed and recalibration; a config change in `models.yaml` (D-024) |
+| **A stronger or fine-tuned embedding model,** for example `text-embedding-3-large` (3,072 dimensions) | `text-embedding-3-small`, 1,536 dimensions | Better separation between answerable and near-miss questions | Higher cost per embedding and per query, a larger index, a full re-embed and recalibration; a config change in `models.yaml` (D-024) |
 
 ### Query time
 
@@ -110,9 +110,9 @@ Measured by: the three-class F1 and confusion matrix, pass^3, and turn latency p
 | Stage | Idea | Today | Helps with | Trade-off |
 |---|---|---|---|---|
 | Query | **Query rewriting:** HyDE (embed a hypothetical answer) or multi-query | The model writes the query; the customer's own words are scored too (D-084), in one embedding request | Recall on vague or short questions | An extra model call; it reintroduces model wording, so the customer's words stay in the score |
-| Embedding call | **A longer deadline with one retry for transient errors** (F16) | One 1.2 s attempt, so a slow first call after a long idle escalates | No escalations caused by a cold start | A slightly longer worst-case search; needs a contract decision entry |
+| Embedding call | **A longer deadline with one retry for transient errors** (F16) | One 1.2 s attempt with no retry after a timeout (a fast transient failure is retried once if 2.5 s of budget remain), so a slow first call after a long idle escalates | No escalations caused by a cold start | A slightly longer worst-case search; needs a contract decision entry |
 | Retrieval | **Tune k and the fusion;** true BM25 for the keyword leg | pgvector cosine plus Postgres full-text (`ts_rank_cd`), RRF k = 60, top 5, filtered by plan tier | Finding the right chunk more often | Small; must be measured |
-| Rerank | **A cross-encoder reranker** scoring "does this chunk answer this question" on the top k | None (not built) | Answerability, the gap cosine cannot close: G-20, and G-07 and G-15, which could then get "not in our docs" straight away | About +100 to 300 ms per search, one dependency, its own calibration; it fits the 3.0 s search budget (code fact) |
+| Rerank | **A cross-encoder reranker** scoring "does this chunk answer this question" on the top k | None (not built) | Answerability, the gap cosine cannot close: G-20, and G-07 and G-15, which could then get "not in our docs" straight away | About +100 to 300 ms per search, one dependency, its own calibration; it fits the 3.0 s search budget (code fact). Trigger to build it: the gold chunk outside the top 3 in more than 2 answerable test cases |
 | Decision (Gate 1) | **Thresholds by target error rates** over three classes, for example "answer a not-in-docs question at most 5% of the time" | tau_low 0.353 (a midpoint) and tau_high 0.612 (a lower quartile), provisional | Consistent `none`, `weak` and `pass` verdicts set by a stated target | Cheap, but it cannot fix the overlap between near-miss and answerable scores (0.45 to 0.58); with few answerable training cases, a zero observed error still leaves a wide upper bound |
 | Decision (Gate 1) | **A decision or answerability model:** a small judge decides "answerable" | None | The strongest "is this answerable" signal; the D-083 known-limitation tags on G-07 and G-15 could then clear | About +0.5 to 1.5 s per search and another model to calibrate; voice is tightest (3.0 s search budget, 3 s verifier timeout), so voice may afford only the reranker |
 
@@ -126,7 +126,7 @@ Measured by: pass^3, the Gate 2 rejection rate, an independent faithfulness judg
 | **A verifier rule for instructions to the customer** (F10), such as "use the card on screen" | Such a sentence can be marked unsupported and end in a clarifying question | Fewer needless clarifying questions | A verifier prompt change, which needs real-model proof |
 | **Claim-level citations:** each sentence carries the chunk or fact it rests on | Citations at answer level; Gate 2 checks each claim | Precise grounding the customer can check | Longer drafts and a stricter verifier |
 | **Context ordering and trimming:** the strongest chunk first, weak chunks dropped | The model sees only chunks marked relevant | Answer quality and fewer tokens | Small; must be measured |
-| **A faster or cheaper verifier model** | Haiku checks every draft (timeouts 5 s chat, 3 s voice) | Latency and cost | A weaker verifier may miss unsupported claims |
+| **A faster or cheaper verifier model** | Haiku checks every draft (timeouts 5 s chat, 3 s voice) | Latency and cost | A weaker verifier may miss unsupported claims; switch only if the grounding check holds |
 | **Streaming drafts** instead of held answers | Held until Gate 2 passes (D-090, decided) | Perceived speed | A streamed sentence could be one Gate 2 later rejects |
 
 ### Order of work
@@ -137,7 +137,7 @@ Measured by: pass^3, the Gate 2 rejection rate, an independent faithfulness judg
 4. **The embedding model** (ingest).
 5. **Generation refinements** (F18 first) alongside, because they do not move retrieval scores.
 
-Each step is checked on the held-out split before the next one starts (card CS-E-02.F12, R-02).
+Each step is checked on the held-out split before the next one starts (card CS-E-02.F12, R-02). The other rows (contextual retrieval, synthetic questions, query rewriting, threshold calibration, a decision model) are not ranked: they are options at their stage, each to earn its place on the benchmark first.
 
 ### Considered and rejected for now
 
