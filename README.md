@@ -6,7 +6,7 @@ A customer support agent for a fictional B2B SaaS company. A customer can chat (
 
 **Loom walkthrough:** link added when recorded.
 
-**Architecture:** [the architecture page](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY) has eight views, each verified against the code: [system context](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#system-context), [agent internals](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#agent-internals), [turn sequence](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#turn-sequence), [state and memory](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#state-and-memory), [voice path](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#voice-path), [RAG pipeline](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#rag-pipeline), [core service](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#core-service) and [frontend and API](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#frontend-and-api).
+**Architecture:** [the architecture page](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY) has eight views, each independently verified against the code (four at commit `58e9693`, four at `305c863`): [system context](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#system-context), [agent internals](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#agent-internals), [turn sequence](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#turn-sequence), [state and memory](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#state-and-memory), [voice path](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#voice-path), [RAG pipeline](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#rag-pipeline), [core service](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#core-service) and [frontend and API](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#frontend-and-api).
 
 ## Headline results
 
@@ -66,9 +66,9 @@ View: [state and memory](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#state
 
 ### Voice: one brain
 
-- OpenAI Realtime is the ears and mouth. It relays every question through one tool, `ask_support_agent`, to the same agent code as chat: same tools, gates, memory and lock (D-081).
+- OpenAI Realtime is the ears and mouth. It is told to relay every question (a prompt rule, not enforced in code) through one tool, `ask_support_agent`, to the same agent code as chat: same tools, gates, memory and lock (D-081).
 - Audio goes straight from the browser to OpenAI over WebRTC with a short-lived client secret the agent mints.
-- Interruption stops the audio at once and freezes the transcript at what was heard. Verification uses the card, never a spoken PIN.
+- Interruption stops the audio at once and freezes the transcript at what was heard (proven in one live run). Verification uses the card, never a spoken PIN.
 
 View: [voice path](https://claude.ai/artifact/YYxaadbfmyhGWvLhtpReoY#voice-path). Detail: [docs/architecture.md](docs/architecture.md#voice).
 
