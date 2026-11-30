@@ -16,16 +16,18 @@ Labels: **measured** (read from a run), **derived** (computed from measured dema
 
 Columns: **Label** says how the number is known; **Conditions and limits** says how it was run and what it cannot tell you; **Also known as** gives the standard name, and when that name claims more than was measured, says why.
 
+Intervals are 95% Wilson score intervals, the standard range for a pass rate from a small sample: the true rate on cases like these is likely inside it. With 20 cases, 16 passes means about 0.58 to 0.92; a larger set would narrow it.
+
 | Metric | Result | Label | Conditions and limits | Also known as |
 |---|---|---|---|---|
-| pass^3 (a case counts only if it passes in all 3 runs) | **16 of 20 (0.80)** | Measured | 95% interval 0.58 to 0.92; train 12 of 14, test 4 of 6 | pass^k consistency (standard name) |
+| pass^3 (a case counts only if it passes in all 3 runs) | **16 of 20 (0.80)** | Measured | 95% Wilson interval 0.58 to 0.92; train 12 of 14, test 4 of 6 | pass^k consistency (standard name) |
 | Single-run pass rate | 18 of 20 (0.90) in each of 3 runs | Measured | A different case failed in each run; test split 4, 5, 5 of 6 | pass@1 |
 | Escalated when it should | 4 of 4 escalation cases in every run; 0 unwanted escalations in 51 case-runs | Measured | Effective n is 4, all code-rule escalations; 2 of the 4 are the known limitations and share one question; G-09 is left out of the 51 | escalation recall and precision (on n 4) |
 | Completed without handoff | 45 of 51 (0.88) scripted non-escalation runs | Measured | 12 of the 45 are correct refusals (33 of 39 = 0.85 without them); no real customer confirmed anything | resolution rate (not one: nobody confirmed a problem was solved) |
 | Accepted by the built-in grounding check | 233 of 237 claims | Measured | Self-graded by Haiku, no human labels; false acceptances are unmeasured | faithfulness, groundedness (here self-graded, not independently judged) |
 | Gate 1: answer class | precision 1.00 (12 of 12), recall 0.86 (12 of 14), F1 0.923 | Measured | n 25, provisional thresholds; search step alone (top 8 results), not a full conversation; the 2 missed went to a clarifying question | precision, recall, F1 (standard names) |
 | Gate 1: decline class | precision 1.00 (5 of 5), recall 0.45 (5 of 11), F1 0.625 | Measured | Same batch; the other 6 went to a clarifying question, the safe path (on purpose: we chose to clarify, then escalate, rather than guess) | precision, recall, F1 (standard names) |
-| Gate 1: unanswerable queries let through | 0 of 11 | Measured | 95% upper bound 0.26; search step alone (top 8 results), not a full conversation | false-positive rate |
+| Gate 1: unanswerable queries let through | 0 of 11 | Measured | 95% Wilson upper bound 0.26; search step alone (top 8 results), not a full conversation | false-positive rate |
 | Gate 1: decided on its own | 17 of 25, all 17 correct; 8 abstained (verdict weak, which in a conversation becomes a clarifying question) | Measured | n 25, provisional thresholds | coverage; accuracy on decided queries |
 | Gate 1 macro F1 | 0.774 (held-out test split 0.786, n 10) | Measured | An abstention counts as a miss; this project's mapping of the verdicts to two classes, not a library default; 4 train queries are calibration probes | macro F1 (standard name) |
 | Hit rate@5 and MRR@8 | 14 of 14 answerable queries; MRR@8 0.964 | Measured | Saturated; n 14 | recall@k (the code computes a hit rate) |
