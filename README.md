@@ -35,6 +35,19 @@ Every quality metric in full: [docs/evaluation.md](docs/evaluation.md). Capacity
 - **Pick a persona** on the landing page and press **Start**: it pre-fills that persona's account ID in the verification card, but nobody is signed in until the PIN is checked. **Start a conversation** opens one with an empty card. The PINs shown are demo data, on purpose.
 - **Five scenarios to try:** a refund inside the Pro limits (S1), switching that conversation to voice (S2), a member and then an owner asking for a Business refund (S3), off-topic and not-in-the-docs questions (S4), and the demo fault switch (S5). Personas and scenarios: [docs/scope.md](docs/scope.md).
 
+## What you see in the app
+
+The app shows its work, so a customer can see what is happening and a reviewer can see why. In the order a customer meets them:
+- **Seeded customers** on the landing page, each with a Start button and a demo PIN to copy.
+- **A step trail** under each reply: a live line while the agent works, then a one-line summary that opens to every step.
+- **Answers with their source:** held until each claim is checked, with a link to the help article section.
+- **A verification card** in the chat: the PIN goes to the account service, never to the model.
+- **A read-back card** before any change: amount, invoice, date and the rule, written by code, with Confirm and Cancel and a 10-minute expiry.
+- **An inspector drawer** for every turn: timings, cost, each step and tool call, both checks claim by claim, and demo switches that make a call fail on purpose.
+- **Voice in the same conversation:** a voice dock with live captions, mute and stop speaking; talking over the agent stops its audio at once.
+
+A walkthrough with screenshots: [docs/web-app.md](docs/web-app.md).
+
 ## How it works
 
 ### Architecture: stateless replicas behind Caddy
