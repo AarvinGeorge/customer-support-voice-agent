@@ -17,7 +17,7 @@ This page walks through the app in the order a customer meets it. The screenshot
 **The problem:** a reviewer has no account at a fictional company, so they need ready-made customers to play.
 
 **What you see:** the demo first asks for the access code sent with the invitation. Then a table of seeded customers, each set up to try a different rule: name and role, what to try, plan and status, account ID, and PIN with a copy button.
-- **Start** (one per customer) opens the chat in a new tab, with that customer's name and account ID already on the verification card.
+- **Start** (one per customer; the first row says "Start as Natasha") opens the chat in a new tab, with that customer's name and account ID already on the verification card.
 - **Start a conversation** opens the chat with no customer picked.
 - Either way, nobody is verified until the PIN is entered in the verification card.
 
@@ -41,7 +41,7 @@ Here the customer is not verified, and the agent also offers the verification ca
 
 **The problem:** an agent that takes actions must know who it is talking to, and a PIN typed into chat would end up in the model's context and the logs.
 
-**What you see:** a card inside the chat with the account ID and a masked support PIN field, an "I don't have my PIN" option and the attempts left (3). The card says it plainly: "Your PIN is checked by our account system. It never appears in the chat or the trace." The PIN goes from the card to the account service, never to the model. Once it passes, the header chip changes from "Not verified" to "Verified as Natasha Romanoff, Billing admin · Pro", and the agent is given more tools.
+**What you see:** a card inside the chat with the account ID and a masked support PIN field, an "I don't have my PIN" option and the attempts left (3). The card says it plainly: "Your PIN is checked by our account system. It never appears in the chat or the trace." The PIN goes from the card to the account service, never to the model. Once it passes, the header chip changes from "Not verified" to "Verified as Natasha Romanoff", with "Billing admin · Pro" beside it, and the agent is given more tools.
 
 The card is in the screenshot above, under the answer.
 
@@ -49,7 +49,7 @@ The card is in the screenshot above, under the answer.
 
 **The problem:** a model that can say "refunding $96" could also say "$69", or act on a misunderstood sentence.
 
-**What you see:** before any change, a card that states exactly what will happen: amount, invoice, charge date and the rule that allows it (here the Pro plan refund rule). The card's text is written by code from the account service's answer, not by the model. It expires in 10 minutes, with a countdown. **Confirm refund** or **Cancel**; typing "yes" or "no" works too. After the yes, the card shows "Refund issued" and a receipt line follows.
+**What you see:** before any change, a card that states exactly what will happen: amount, invoice, charge date and the rule that allows it (here the rule's internal name, PRO_WITHIN_LIMITS, labelled "Pro plan refunds"). The card's text is written by code from the account service's answer, not by the model. It expires in 10 minutes, with a countdown. **Confirm refund** or **Cancel**; typing "yes" or "no" works too. After the yes, the card shows "Refund issued" and a receipt line follows.
 
 ![The read-back card: refund $96.00 for the charge on 23 November, with invoice, date, rule, a 10-minute countdown and Confirm and Cancel buttons](images/web-app/refund-read-back.png)
 
@@ -62,7 +62,7 @@ The card is in the screenshot above, under the answer.
 - **Every step, in order:** each model call and tool call, with its time.
 - **The retrieval check (Gate 1):** how well the help articles matched, against the two thresholds, and the verdict. Here: "Matched the error code exactly: strong match, so the agent answered."
 - **The grounding check (Gate 2):** every claim the answer makes, each with a tick and the article section that supports it. Here "4 of 4 claims supported".
-- **Decisions and a trace ID** that links the turn to its full trace.
+- **Decisions, and a trace ID to copy** for finding the turn's full trace.
 
 ![The inspector on a docs answer: timings, cost and tokens, the steps, the retrieval check with its thresholds, and the grounding check claim by claim](images/web-app/inspector-docs-answer.png)
 
@@ -76,15 +76,17 @@ On the refund's final turn the drawer shows what makes it safe: the turn used no
 
 **The problem:** a voice channel that is a separate bot would need its own rules, and would drift from chat.
 
-**What you see:** the mic button in the input bar turns the bar into a voice dock, in the same conversation. It shows the call state in words ("Listening"), the time left on the call, two live level lines (the agent and you), a caption of what is being said, and **Mute**, **Stop speaking** and **Back to typing**. Spoken questions go to the same agent as chat, so the same checks and the same cards apply; what was said is added to the same thread. If you talk over the agent, its audio stops at once, and the transcript keeps only what you actually heard.
+**What you see:** the mic button in the input bar turns the bar into a voice dock, in the same conversation. It shows the call state in words ("Listening"), the time left on the call, two live level lines (the agent and you), a caption of what is being said, and **Mute**, **Stop speaking** and **Back to typing**. Spoken questions go to the same agent as chat, so the same checks and the same cards apply; what was said is added to the same thread. If you talk over the agent, its audio stops at once, and the transcript stops at about where you stopped hearing it; the full answer stays one click away.
 
 ![The voice dock below the receipt: Listening, time left, agent and caller level lines, a caption, and Mute, Stop speaking and Back to typing](images/web-app/voice-dock.png)
 
 ## 7. Smaller things that help
 
+**The problem:** small surprises (a busy service, a message that is too long) erode trust if the app goes quiet about them.
+
 - **New conversation** in the header starts fresh.
 - **Light and dark themes**, from the moon button.
 - **Plain-language limits:** when the service is busy or a rate limit is hit, a banner above the input bar says what happened and counts down to when to try again (not shown here).
-- **A 2,000 character counter** on long messages.
+- **A character counter** appears as a message nears the 2,000 character limit.
 
 How the parts behind these screens fit together: [architecture](architecture.md). How the two checks work: [RAG and guardrails](rag-and-guardrails.md).
